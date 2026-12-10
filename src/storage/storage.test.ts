@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCalcInput, calculateProject } from '../calculations/calculator';
 import type { Filament, Project } from '../models/types';
 import { backupFileName, createBackup, parseBackup } from './backup';
+import type { OperationsBackup } from './operationsBackup';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
 import { DATA_KEY, DRAFT_KEY, LocalStorageRepository, type KeyValueStore } from './LocalStorageRepository';
 
@@ -127,6 +128,31 @@ describe('respaldo JSON', () => {
       expect(parsed.data.filaments[0].id).toBe('f1');
       expect(parsed.data.projects[0].result.totalCost).toBeCloseTo(data.projects[0].result.totalCost, 10);
     }
+  });
+
+  it('recupera cobros y saldos y rechaza un historial que apunta a un lote faltante', () => {
+    const lotId = 'fb3a3915-c1eb-4c60-bfd7-ca1d6930c1ad';
+    const operationId = 'c7d9bc0d-eafd-4b69-bc43-e5f438537251';
+    const time = '2026-12-10T00:00:00.000Z';
+    const operations: OperationsBackup = {
+      version: 1,
+      lots: [{
+        id: lotId, name: 'Bobina de prueba', kind: 'filamento', initial_qty: 250, stock_qty: 237.875, created_at: time,
+        metadata: { filamentId: 'f1', brand: 'Marca', material: 'PLA', color: '#000000', supplier: '', acquiredOn: '', price: 25 },
+      }],
+      runs: [{
+        id: operationId, name: 'Impresión de prueba', run_date: '2026-12-10', result: 'exitosa', good_qty: 2, minutes: 46,
+        created_at: time, canceled_at: null, metadata: { projectId: 'p1', settings: '', problems: '', solutions: '', photo: '' },
+      }],
+      movements: [{
+        id: '7e061fd5-c9ec-4d2d-a64e-e46131b174b1', lot_id: lotId, run_id: operationId, operation_id: operationId,
+        kind: 'produccion', quantity: -12.125, waste: 0.125, note: '', occurred_at: time,
+      }],
+    };
+    const file = createBackup({ ...data, projects: [{ ...makeProject(), saleTotal: 30 }] }, new Date(time), operations);
+    expect(parseBackup(JSON.stringify(file))).toMatchObject({ ok: true, operations, data: { projects: [{ saleTotal: 30 }] } });
+    expect(parseBackup(JSON.stringify({ ...file, operations: { ...operations, lots: [] } }))).toMatchObject({ ok: false });
+    expect(parseBackup(JSON.stringify({ ...file, operations: undefined }))).not.toHaveProperty('operations');
   });
 
   it('rechaza archivos que no son JSON o que no son de Costo3D', () => {

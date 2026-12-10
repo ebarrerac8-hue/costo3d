@@ -6,8 +6,12 @@ export function SummaryStrip({ projects }: { projects: Project[] }) {
   const s = summarize(projects);
   const items: [string, string][] = [
     ['Proyectos', String(s.count)],
-    ['Valor total cotizado', formatMoney(s.quotedValue)],
+    ['Valor total a cotizar', formatMoney(s.quotedValue)],
     ['Ganancia estimada acumulada', formatMoney(s.profit)],
+    ...(s.soldCount > 0 ? [
+      ['Total cobrado', formatMoney(s.collected)],
+      ['Ganancia sobre cobros', formatMoney(s.soldProfit)],
+    ] as [string, string][] : []),
     ['Horas de impresión', formatHours(s.hours)],
     ['Filamento calculado', formatGrams(s.grams)],
   ];

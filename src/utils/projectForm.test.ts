@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Filament, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
-import { quoteLines, filterAndSort, summarize } from './projects';
+import { parseProjectImport, projectImportTemplate } from './projectImport';
+import { costFormValues, priceWithCosts } from './projectPricing';
+import { quoteLines, filterAndSort, projectsCsv, profitAtSale, summarize } from './projects';
 
 const settings: Settings = { ...DEFAULT_SETTINGS, printerInvestment: 3000, setupCompleted: true };
 const filament: Filament = {
@@ -10,6 +12,42 @@ const filament: Filament = {
   spoolWeightGrams: 1000, color: '#000000', createdAt: '', updatedAt: '',
 };
 const valid = () => ({ ...emptyForm('f1'), name: 'Soporte', hours: '2', minutes: '30', pieces: '2', usages: [{ filamentId: 'f1', grams: '100' }] });
+
+describe('importación de un cálculo', () => {
+  const red = { ...filament, id: 'f2', name: 'Rojo' };
+  const profiles = [filament, red];
+  const payload = {
+    name: 'Llavero', printMinutes: 76, pieces: 2,
+    filaments: [{ profile: 'marca negro', grams: 6.4 }, { profile: red.id, grams: 4.3 }],
+    advanced: { designMinutes: 8, packagingCost: 0 },
+  };
+  it('rellena de forma editable un proyecto multicolor y usa los precios actuales', () => {
+    const project = parseProjectImport(JSON.stringify(payload), profiles, settings);
+    expect(project.form).toMatchObject({
+      name: 'Llavero', hours: '1', minutes: '16', pieces: '2', multicolor: true,
+      usages: [{ filamentId: 'f1', grams: '6.4' }, { filamentId: 'f2', grams: '4.3' }],
+    });
+    expect(project.input.advanced).toMatchObject({ designMinutes: 8, packagingCost: 0 });
+    expect(project.result.totalGrams).toBeCloseTo(10.7);
+  });
+
+  it('rechaza perfiles ambiguos, campos desconocidos y más de cuatro colores', () => {
+    const duplicate = { ...red, id: 'f3' };
+    const ambiguous = { ...payload, filaments: [{ profile: 'Rojo', grams: 4.3 }] };
+    expect(() => parseProjectImport(JSON.stringify(ambiguous), [...profiles, duplicate], settings)).toThrow('varios perfiles');
+    expect(() => parseProjectImport(JSON.stringify({ ...payload, tiemmpo: 8 }), profiles, settings)).toThrow('tiemmpo');
+    expect(() => parseProjectImport(JSON.stringify({ ...payload, filaments: Array(5).fill(payload.filaments[0]) }), profiles, settings))
+      .toThrow('1 a 4');
+    expect(() => parseProjectImport(JSON.stringify({ ...payload, filaments: [{ profile: 'Morado', grams: 1 }] }), profiles, settings))
+      .toThrow('Morado');
+  });
+
+  it('genera una plantilla usable aunque dos perfiles tengan el mismo nombre', () => {
+    const duplicates = [filament, { ...filament, id: 'f3' }];
+    const project = parseProjectImport(projectImportTemplate(duplicates), duplicates, settings);
+    expect(project.form.usages.map((usage) => usage.filamentId)).toEqual(['f1', 'f3']);
+  });
+});
 
 describe('formulario del proyecto', () => {
   it('un formulario vacío está "limpio"; uno con datos no', () => {
@@ -96,5 +134,60 @@ describe('proyectos: resumen, filtros y cotización', () => {
     expect(q.pieces).toBe(2);
     expect(q.unitPrice).toBe(50);
     expect(q.total).toBe(100);
+  });
+
+  it('guarda el precio de cotización y calcula la ganancia sobre el cobro con las comisiones originales', () => {
+    const base = make('Llavero', 'entregado', 4.83, '2026-01-01');
+    expect(quoteLines(base)).toEqual({ unitPrice: 2.42, total: 4.84, pieces: 2 });
+    expect(profitAtSale(base)).toBeUndefined();
+    const sold = { ...base, saleTotal: 30, quoteUnitPrice: 13, result: {
+      ...base.result, totalCost: 2.9, effective: { ...base.result.effective, commissionPct: 5, commissionFixed: 1 },
+    } };
+    expect(quoteLines(sold)).toEqual({ unitPrice: 13, total: 26, pieces: 2 });
+    expect(profitAtSale(sold)).toBeCloseTo(24.6);
+    expect(profitAtSale({ ...sold, saleTotal: 0 })).toBeCloseTo(-3.9);
+    expect(summarize([base, sold])).toMatchObject({ soldCount: 1, collected: 30, soldProfit: 24.6 });
+    expect(projectsCsv([sold])).toContain(',26.00,30.00,24.60');
+  });
+
+  it('ajusta mano de obra y empaque usando la base guardada y conserva el cobro', () => {
+    const baseline = make('Llavero', 'entregado', 4.83, '2026-01-01');
+    const project = { ...baseline, saleTotal: 30 };
+    const form = costFormValues(project);
+    expect(priceWithCosts(project, form, 25).project).toBe(project);
+
+    const adjusted = priceWithCosts(project, { ...form, designMinutes: '12', packagingCost: '1.5' }, 25).project!;
+    expect(adjusted.saleTotal).toBe(30);
+    expect(adjusted.input.usages).toBe(project.input.usages);
+    expect(adjusted.result.filamentCost).toBe(project.result.filamentCost);
+    expect(adjusted.result.wearCost).toBe(project.result.wearCost);
+    expect(adjusted.result.laborCost).toBe(5);
+    expect(adjusted.result.packagingCost).toBe(1.5);
+    expect(adjusted.input.advanced.designMinutes).toBe(12);
+    expect(adjusted.input.advanced.packagingCost).toBe(1.5);
+    expect(adjusted.result.totalCost).toBeGreaterThan(project.result.totalCost);
+    expect(priceWithCosts(adjusted, { ...costFormValues(adjusted), otherCosts: '2' }, 50).project?.result.laborCost).toBe(5);
+    expect(priceWithCosts(project, { ...form, deliveryCost: '-1' }, 25).project).toBeUndefined();
+  });
+
+  it('combina un filamento histórico con fechas inclusivas y orden de ganancia', () => {
+    const projects = [
+      make('Primero', 'cotizacion', 120, new Date(2026, 0, 1, 23, 59).toISOString()),
+      make('Segundo', 'cotizacion', 60, new Date(2026, 0, 1, 0, 1).toISOString()),
+      make('Después', 'cotizacion', 160, new Date(2026, 0, 2).toISOString()),
+    ];
+    const label = projects[0].input.usages[0].label;
+    expect(filterAndSort(projects, '', 'todos', 'profit', 'asc', {
+      filament: label, from: '2026-01-01', to: '2026-01-01',
+    }).map((project) => project.name)).toEqual(['Segundo', 'Primero']);
+    expect(filterAndSort(projects, '', 'todos', 'profit', 'asc', { filament: 'Otro' })).toEqual([]);
+  });
+
+  it('exporta montos, comillas y texto que una hoja de cálculo podría leer como fórmula', () => {
+    const project = make('=Nombre, "prueba"', 'cotizacion', 20, new Date(2026, 0, 1).toISOString());
+    const csv = projectsCsv([project]);
+    expect(csv.startsWith('\uFEFFProyecto,Fecha,Estado')).toBe(true);
+    expect(csv).toContain(`"'=Nombre, ""prueba""","2026-01-01","Cotización"`);
+    expect(csv).toContain(',10.00,20.00,5.00,20.00,,\r\n');
   });
 });

@@ -7,27 +7,54 @@ import { SummaryStrip } from '../components/SummaryStrip';
 import { useApp } from '../context/AppContext';
 import { PROJECT_STATUSES, STATUS_LABELS, type Project, type ProjectStatus } from '../models/types';
 import { href } from '../router';
-import { formatDate, formatHours, formatMoney } from '../utils/format';
-import { filterAndSort, type SortDir, type SortKey } from '../utils/projects';
+import { downloadTextFile } from '../utils/download';
+import { formatDate, formatGrams, formatHours, formatMoney } from '../utils/format';
+import { estimatedQuoteProfit, filamentLabels, filterAndSort, profitAtSale, projectsCsv, quoteLines, type SortDir, type SortKey } from '../utils/projects';
 
-export function ProjectsPage() {
+export function ProjectsPage({ initialStatus = 'todos', showInventory = false }: { initialStatus?: ProjectStatus | 'todos'; showInventory?: boolean } = {}) {
   const { data, deleteProject, duplicateProject, setProjectStatus, loadExample } = useApp();
   const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<ProjectStatus | 'todos'>('todos');
+  const [status, setStatus] = useState<ProjectStatus | 'todos'>(initialStatus);
+  const [filament, setFilament] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [sort, setSort] = useState<SortKey>('date');
   const [dir, setDir] = useState<SortDir>('desc');
   const [toDelete, setToDelete] = useState<Project | null>(null);
 
-  const list = filterAndSort(data.projects, query, status, sort, dir);
+  const list = filterAndSort(data.projects, query, status, sort, dir, { filament, from, to });
+  const filaments = [...new Set(data.projects.flatMap(filamentLabels))].sort((a, b) => a.localeCompare(b, 'es'));
+  const hasFilters = Boolean(query || status !== 'todos' || filament || from || to);
+
+  function clearFilters() {
+    setQuery('');
+    setStatus('todos');
+    setFilament('');
+    setFrom('');
+    setTo('');
+  }
 
   return (
     <>
       <PageHeader
         title="Mis proyectos"
         subtitle="Consulta, edita o cotiza tus cálculos guardados."
-        actions={<a className="btn primary" href={href('/nuevo')}><Icon name="plus" />Nuevo cálculo</a>}
+        actions={
+          <>
+            {data.projects.length > 0 && (
+              <button
+                type="button"
+                className="btn secondary"
+                disabled={!list.length}
+                onClick={() => downloadTextFile('costo3d-proyectos.csv', projectsCsv(list), 'text/csv')}
+              >
+                <Icon name="download" />Exportar CSV
+              </button>
+            )}
+            <a className="btn primary" href={href('/nuevo')}><Icon name="plus" />Nuevo cálculo</a>
+          </>
+        }
       />
-      <SummaryStrip projects={data.projects} />
 
       {data.projects.length === 0 ? (
         <div className="empty card">
@@ -41,7 +68,7 @@ export function ProjectsPage() {
         </div>
       ) : (
         <>
-          <div className="toolbar card">
+          <div className="toolbar project-toolbar card">
             <div className="field grow">
               <label htmlFor="q">Buscar por nombre</label>
               <div className="input-wrap"><span className="affix" aria-hidden="true"><Icon name="search" size={16} /></span>
@@ -56,11 +83,27 @@ export function ProjectsPage() {
               </select>
             </div>
             <div className="field">
+              <label htmlFor="f-filament">Filamento</label>
+              <select id="f-filament" value={filament} onChange={(e) => setFilament(e.target.value)}>
+                <option value="">Todos</option>
+                {filaments.map((label) => <option key={label} value={label}>{label}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="f-from">Creado desde</label>
+              <input id="f-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="f-to">Creado hasta</label>
+              <input id="f-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+            </div>
+            <div className="field">
               <label htmlFor="f-sort">Ordenar por</label>
               <select id="f-sort" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
                 <option value="date">Fecha</option>
                 <option value="cost">Costo total</option>
-                <option value="price">Precio recomendado</option>
+                <option value="price">Cobro o cotización</option>
+                <option value="profit">Ganancia</option>
               </select>
             </div>
             <div className="field">
@@ -72,37 +115,46 @@ export function ProjectsPage() {
             </div>
           </div>
 
-          <p className="muted" role="status">{list.length} de {data.projects.length} proyectos</p>
+          <div className="project-filter-summary">
+            <p className="muted" role="status">{list.length} de {data.projects.length} proyectos</p>
+            {hasFilters && <button type="button" className="link-btn" onClick={clearFilters}>Limpiar filtros</button>}
+          </div>
 
           {list.length === 0 ? (
-            <div className="empty card"><h2>Ningún proyecto coincide</h2><p>Prueba con otro nombre o cambia el filtro de estado.</p></div>
+            <div className="empty card"><h2>Ningún proyecto coincide</h2><p>Ajusta la búsqueda o los filtros para ver otros proyectos.</p></div>
           ) : (
-            <ul className="card-grid wide">
-              {list.map((p) => (
-                <li key={p.id} className="card project-card">
-                  <div className="project-head">
-                    <div>
-                      <h3><a href={href(`/proyecto/${p.id}`)}>{p.name}</a></h3>
-                      <p className="muted">{formatDate(p.createdAt)} · {p.input.pieces} {p.input.pieces === 1 ? 'unidad' : 'unidades'} · {formatHours(p.result.printHours)}</p>
+            <>
+              <SummaryStrip projects={list} />
+              <ul className="card-grid wide">
+                {list.map((p) => (
+                  <li key={p.id} className="card project-card">
+                    <div className="project-head">
+                      <div>
+                        <h3><a href={href(`/proyecto/${p.id}`)}>{p.name}</a></h3>
+                        <p className="muted">{formatDate(p.createdAt)} · {p.input.pieces} {p.input.pieces === 1 ? 'unidad' : 'unidades'} · {formatHours(p.result.printHours)} · {formatGrams(p.result.totalGrams)}</p>
+                        <p className="muted">{filamentLabels(p).join(' · ')}</p>
+                      </div>
+                      <StatusSelect id={`st-${p.id}`} value={p.status} onChange={(s) => void setProjectStatus(p.id, s)} />
                     </div>
-                    <StatusSelect id={`st-${p.id}`} value={p.status} onChange={(s) => void setProjectStatus(p.id, s)} />
-                  </div>
-                  <dl className="mini-stats">
-                    <div><dt>Costo total</dt><dd>{formatMoney(p.result.totalCost)}</dd></div>
-                    <div><dt>Precio recomendado</dt><dd className="accent-text">{formatMoney(p.result.recommendedPrice)}</dd></div>
-                    <div><dt>Ganancia</dt><dd>{formatMoney(p.result.profit)}</dd></div>
-                  </dl>
-                  <div className="actions tight" role="group" aria-label={`Acciones para ${p.name}`}>
-                    <a className="btn secondary small" href={href(`/proyecto/${p.id}`)}><Icon name="open" size={16} />Abrir</a>
-                    <a className="btn secondary small" href={href(`/editar/${p.id}`)}><Icon name="edit" size={16} />Editar</a>
-                    <button type="button" className="btn secondary small" onClick={() => void duplicateProject(p.id)}><Icon name="copy" size={16} />Duplicar</button>
-                    <a className="btn secondary small" href={href(`/imprimir/${p.id}/cotizacion`)}><Icon name="file" size={16} />Cotización</a>
-                    <a className="btn secondary small" href={href(`/imprimir/${p.id}/interno`)}><Icon name="print" size={16} />Informe</a>
-                    <button type="button" className="btn ghost-danger small" onClick={() => setToDelete(p)}><Icon name="trash" size={16} />Eliminar</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                    <dl className="mini-stats">
+                      <div><dt>Costo total</dt><dd>{formatMoney(p.result.totalCost)}</dd></div>
+                      <div><dt>{p.saleTotal !== undefined ? 'Total cobrado' : p.quoteUnitPrice !== undefined ? 'Total a cotizar' : 'Precio por costo y margen'}</dt>
+                        <dd className="accent-text">{formatMoney(p.saleTotal ?? (p.quoteUnitPrice === undefined ? p.result.recommendedPrice : quoteLines(p).total))}</dd></div>
+                      <div><dt>{p.saleTotal !== undefined ? 'Ganancia sobre el cobro' : 'Ganancia estimada'}</dt>
+                        <dd>{formatMoney(profitAtSale(p) ?? estimatedQuoteProfit(p))}</dd></div>
+                    </dl>
+                    <div className="actions tight" role="group" aria-label={`Acciones para ${p.name}`}>
+                      <a className="btn secondary small" href={href(`/proyecto/${p.id}`)}><Icon name="open" size={16} />{showInventory ? 'Abrir y ver filamento' : 'Abrir'}</a>
+                      <a className="btn secondary small" href={href(`/editar/${p.id}`)}><Icon name="edit" size={16} />Editar</a>
+                      <button type="button" className="btn secondary small" onClick={() => void duplicateProject(p.id)}><Icon name="copy" size={16} />Duplicar</button>
+                      <a className="btn secondary small" href={href(`/imprimir/${p.id}/cotizacion`)}><Icon name="file" size={16} />Cotización</a>
+                      <a className="btn secondary small" href={href(`/imprimir/${p.id}/interno`)}><Icon name="print" size={16} />Informe</a>
+                      <button type="button" className="btn ghost-danger small" onClick={() => setToDelete(p)}><Icon name="trash" size={16} />Eliminar</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </>
       )}

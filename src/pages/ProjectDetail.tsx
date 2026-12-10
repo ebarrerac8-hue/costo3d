@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { ResultView } from '../components/ResultView';
 import { StatusSelect } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
+import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import { href, navigate } from '../router';
 import { formatDate } from '../utils/format';
 
-export function ProjectDetailPage({ id }: { id: string }) {
+const ProjectPricing = lazy(() => import('../components/ProjectPricing'));
+const ProjectInventory = lazy(() => import('../features/operations/ProjectInventory'));
+
+export function ProjectDetailPage({ id, operations }: { id: string; operations?: OperationsRepository }) {
   const { data, deleteProject, duplicateProject, setProjectStatus } = useApp();
   const project = data.projects.find((p) => p.id === id);
   const [confirming, setConfirming] = useState(false);
@@ -46,6 +50,11 @@ export function ProjectDetailPage({ id }: { id: string }) {
         <StatusSelect id="detail-status" value={project.status} onChange={(s) => void setProjectStatus(project.id, s)} />
       </div>
 
+      <Suspense fallback={null}><ProjectPricing project={project} /></Suspense>
+
+      {operations && <Suspense fallback={<p role="status">Consultando existencias…</p>}>
+        <ProjectInventory project={project} repo={operations} />
+      </Suspense>}
       <ResultView project={project} />
 
       {(project.notes || project.quoteNotes) && (

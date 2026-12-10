@@ -3,22 +3,48 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useApp } from '../context/AppContext';
-import type { AppData } from '../models/types';
-import { backupFileName, createBackup, parseBackup } from '../storage/backup';
+import { supabase } from '../lib/supabaseClient';
+import { backupFileName, parseBackup, type BackupParseResult } from '../storage/backup';
 import { downloadTextFile } from '../utils/download';
 import { formatDateTime } from '../utils/format';
 
-interface Pending { data: AppData; exportedAt: string | null; fileName: string }
+type Pending = Extract<BackupParseResult, { ok: true }> & { fileName: string };
 
 export function BackupPage() {
-  const { data, replaceAll, notify, loadExample } = useApp();
+  const { data, exportBackup, replaceAll, notify, loadExample } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
 
-  const exportNow = () => {
-    downloadTextFile(backupFileName(), JSON.stringify(createBackup(data), null, 2));
-    notify('ok', 'Respaldo descargado');
+  const [exporting, setExporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const restoreLock = useRef(false);
+
+  const exportNow = async () => {
+    if (exporting || restoring) return;
+    setExporting(true);
+    try {
+      const backup = await exportBackup();
+      downloadTextFile(backupFileName(), JSON.stringify(backup, null, 2));
+      notify('ok', 'Respaldo descargado');
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'No se pudo descargar el respaldo.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const restore = async () => {
+    if (!pending || restoreLock.current) return;
+    restoreLock.current = true;
+    setRestoring(true);
+    try {
+      const ok = await replaceAll(pending.data, pending.operations);
+      if (ok) setPending(null);
+    } finally {
+      restoreLock.current = false;
+      setRestoring(false);
+    }
   };
 
   const onFile = async (file: File | undefined) => {
@@ -28,31 +54,43 @@ export function BackupPage() {
     try { text = await file.text(); } catch { setErrors(['No se pudo leer el archivo.']); return; }
     const result = parseBackup(text);
     if (!result.ok) { setErrors(result.errors); return; }
-    setPending({ data: result.data, exportedAt: result.exportedAt, fileName: file.name });
+    if (result.operations && !supabase) {
+      setErrors(['Abre Costo3D con Supabase para restaurar este respaldo con inventario.']);
+      return;
+    }
+    setPending({ ...result, fileName: file.name });
   };
 
   return (
     <>
-      <PageHeader title="Respaldo" subtitle="Tus datos viven en este navegador. Descarga una copia para no perderlos." />
+      <PageHeader
+        title="Respaldo"
+        subtitle={supabase ? 'Descarga una copia de tus datos de Supabase.' : 'Tus datos viven en este navegador. Descarga una copia para no perderlos.'}
+      />
       <div className="stack">
         <section className="card stack-sm">
           <h2>Exportar</h2>
-          <p>Descarga un archivo JSON con tu configuración, filamentos y proyectos.</p>
+          <p>{supabase
+            ? 'Descarga un JSON con tus proyectos y cobros, perfiles de filamento, configuración, lotes de inventario, impresiones y movimientos.'
+            : 'Descarga un archivo JSON con tu configuración, filamentos y proyectos.'}</p>
+          {supabase && <p>Las entradas del Diario se exportan desde <a href="#/diario">Diario</a>.</p>}
           <dl className="mini-stats">
             <div><dt>Proyectos</dt><dd>{data.projects.length}</dd></div>
             <div><dt>Filamentos</dt><dd>{data.filaments.length}</dd></div>
           </dl>
-          <div className="actions"><button type="button" className="btn primary" onClick={exportNow}><Icon name="download" />Exportar respaldo JSON</button></div>
+          <div className="actions"><button type="button" className="btn primary" disabled={exporting || restoring} onClick={() => void exportNow()}><Icon name="download" />{exporting ? 'Preparando respaldo…' : 'Exportar respaldo JSON'}</button></div>
         </section>
 
         <section className="card stack-sm">
           <h2>Importar</h2>
-          <p>Elige un respaldo de Costo3D. Antes de reemplazar tus datos actuales, se te pedirá confirmación.</p>
+          <p>{supabase
+            ? 'Revisa la vista previa para ver qué datos de Supabase se reemplazarán al confirmar.'
+            : 'Elige un respaldo de Costo3D. Antes de reemplazar tus datos actuales, se te pedirá confirmación.'}</p>
           <input
             ref={fileRef} id="import-file" type="file" accept="application/json,.json" className="sr-only"
             onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }}
           />
-          <div className="actions"><button type="button" className="btn secondary" onClick={() => fileRef.current?.click()}><Icon name="upload" />Importar respaldo JSON</button></div>
+          <div className="actions"><button type="button" className="btn secondary" disabled={exporting || restoring} onClick={() => fileRef.current?.click()}><Icon name="upload" />Importar respaldo JSON</button></div>
           {errors.length > 0 && (
             <div className="callout error" role="alert">
               <Icon name="alert" />
@@ -70,13 +108,24 @@ export function BackupPage() {
 
       {pending && (
         <ConfirmDialog
-          title="¿Reemplazar tus datos actuales?" confirmLabel="Reemplazar con el respaldo" danger
+          title="¿Reemplazar tus datos actuales?" confirmLabel="Reemplazar con el respaldo" danger busy={restoring}
           onCancel={() => setPending(null)}
-          onConfirm={async () => { const ok = await replaceAll(pending.data); if (ok) setPending(null); }}
+          onConfirm={() => void restore()}
         >
           <p>El archivo <strong>{pending.fileName}</strong>{pending.exportedAt ? ` (creado el ${formatDateTime(pending.exportedAt)})` : ''} contiene {pending.data.projects.length} proyectos y {pending.data.filaments.length} filamentos.</p>
-          <p>Hoy tienes {data.projects.length} proyectos y {data.filaments.length} filamentos. Serán reemplazados.</p>
-          <p><button type="button" className="link-btn" onClick={exportNow}>Descargar primero un respaldo de mis datos actuales</button></p>
+          <p>Se reemplazarán tus {data.projects.length} proyectos, {data.filaments.length} perfiles de filamento, configuración y preferencias.</p>
+          {pending.operations ? <>
+            <p>También se reemplazarán los lotes, impresiones y movimientos actuales por los del archivo.</p>
+            <dl className="mini-stats" aria-label="Inventario y producción en el archivo">
+              <div><dt>Lotes</dt><dd>{pending.operations.lots.length}</dd></div>
+              <div><dt>Impresiones</dt><dd>{pending.operations.runs.length}</dd></div>
+              <div><dt>Movimientos</dt><dd>{pending.operations.movements.length}</dd></div>
+            </dl>
+          </>
+            : supabase && <p>El archivo no incluye inventario ni producción. Se conservarán los lotes, impresiones y movimientos actuales.</p>}
+          <p><button type="button" className="link-btn" disabled={exporting || restoring} onClick={() => void exportNow()}>
+            {exporting ? 'Preparando respaldo…' : 'Descargar primero un respaldo de mis datos actuales'}
+          </button></p>
         </ConfirmDialog>
       )}
     </>

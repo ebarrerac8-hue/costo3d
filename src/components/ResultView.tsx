@@ -35,7 +35,7 @@ export function breakdownRows(p: Project): Row[] {
     { label: 'Otros gastos', value: r.otherCosts },
     { label: 'Costo total', value: r.totalCost, strong: true },
     { label: 'Comisiones', value: r.commissionTotal, note: `${formatPct(r.effective.commissionPct)} + ${formatMoney(r.effective.commissionFixed)} fijos` },
-    { label: 'Ganancia', value: r.profit, strong: true },
+    { label: 'Ganancia al precio calculado', value: r.profit, strong: true },
   );
   return rows;
 }
@@ -90,10 +90,10 @@ export function ResultView({ project }: { project: Project }) {
         <Card label="Costo total de producción" value={formatMoney(r.totalCost)} note={units} tone="primary" />
         <Card label="Costo por unidad" value={formatMoney(r.costPerUnit)} />
         <Card label="Precio mínimo para no perder" value={formatMoney(r.minPrice)} note={`${formatMoney(r.minPricePerUnit)} por unidad`} />
-        <Card label="Precio recomendado" value={formatMoney(r.recommendedPrice)} note={`${formatMoney(r.recommendedPricePerUnit)} por unidad`} tone="accent" />
-        <Card label="Ganancia estimada total" value={formatMoney(r.profit)} />
-        <Card label="Ganancia por unidad" value={formatMoney(r.profitPerUnit)} />
-        <Card label="Margen real" value={formatPct(r.realMarginPct)} note="Sobre el precio de venta" />
+        <Card label="Precio por costo y margen" value={formatMoney(r.recommendedPrice)} note={`${formatMoney(r.recommendedPricePerUnit)} por unidad`} tone="accent" />
+        <Card label="Ganancia al precio calculado" value={formatMoney(r.profit)} />
+        <Card label="Ganancia calculada por unidad" value={formatMoney(r.profitPerUnit)} />
+        <Card label="Margen del cálculo" value={formatPct(r.realMarginPct)} note="Sobre el precio calculado" />
         <Card label="Tiempo de impresión" value={formatHours(r.printHours)} />
         <Card label="Filamento total utilizado" value={formatGrams(r.totalGrams)} />
       </section>

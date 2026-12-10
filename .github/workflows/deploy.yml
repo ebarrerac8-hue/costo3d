@@ -21,11 +21,39 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - name: Compilar con la conexión de Supabase
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          node <<'JS'
+          const url = process.env.VITE_SUPABASE_URL?.trim();
+          const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+          let validKey = key?.startsWith('sb_publishable_');
+          if (key && !validKey) {
+            try {
+              const parts = key.split('.');
+              validKey = parts.length === 3 && JSON.parse(Buffer.from(parts[1], 'base64url')).role === 'anon';
+            } catch {
+              validKey = false;
+            }
+          }
+          let validUrl = false;
+          try {
+            const parsed = new URL(url);
+            validUrl = parsed.protocol === 'https:' && !parsed.username && !parsed.password
+              && parsed.pathname === '/' && !parsed.search && !parsed.hash;
+          } catch {}
+          if (!validUrl || !validKey) {
+            console.error('Configura la URL HTTPS y la clave publicable de Supabase en GitHub Actions.');
+            process.exitCode = 1;
+          }
+          JS
+          npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

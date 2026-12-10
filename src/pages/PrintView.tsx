@@ -6,7 +6,7 @@ import { useApp } from '../context/AppContext';
 import { STATUS_LABELS } from '../models/types';
 import { href } from '../router';
 import { formatDate, formatGrams, formatHours, formatMoney, formatPct } from '../utils/format';
-import { quoteLines } from '../utils/projects';
+import { profitAtSale, quoteLines } from '../utils/projects';
 
 export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'interno' }) {
   const { data, saveProject } = useApp();
@@ -23,6 +23,7 @@ export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'inte
   }
 
   const r = project.result;
+  const saleProfit = profitAtSale(project);
   const today = new Date().toISOString();
   const saveNotes = () => {
     const clean = notes.trim();
@@ -93,10 +94,13 @@ export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'inte
             <div><span>Costo total</span><strong>{formatMoney(r.totalCost)}</strong></div>
             <div><span>Costo por unidad</span><strong>{formatMoney(r.costPerUnit)}</strong></div>
             <div><span>Precio mínimo</span><strong>{formatMoney(r.minPrice)}</strong></div>
-            <div><span>Precio recomendado</span><strong>{formatMoney(r.recommendedPrice)}</strong></div>
-            <div><span>Ganancia total</span><strong>{formatMoney(r.profit)}</strong></div>
+            <div><span>Precio por costo y margen</span><strong>{formatMoney(r.recommendedPrice)}</strong></div>
+            {project.quoteUnitPrice !== undefined && <div><span>Total a cotizar</span><strong>{formatMoney(quoteLines(project).total)}</strong></div>}
+            {project.saleTotal !== undefined && <div><span>Total cobrado</span><strong>{formatMoney(project.saleTotal)}</strong></div>}
+            {saleProfit !== undefined && <div><span>Ganancia sobre el cobro</span><strong>{formatMoney(saleProfit)}</strong></div>}
+            <div><span>Ganancia al precio calculado</span><strong>{formatMoney(r.profit)}</strong></div>
             <div><span>Ganancia por unidad</span><strong>{formatMoney(r.profitPerUnit)}</strong></div>
-            <div><span>Margen real</span><strong>{formatPct(r.realMarginPct)}</strong></div>
+            <div><span>Margen del cálculo</span><strong>{formatPct(r.realMarginPct)}</strong></div>
             <div><span>Tiempo de impresión</span><strong>{formatHours(r.printHours)}</strong></div>
             <div><span>Filamento total</span><strong>{formatGrams(r.totalGrams)}</strong></div>
           </section>

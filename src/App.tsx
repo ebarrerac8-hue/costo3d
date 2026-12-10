@@ -1,10 +1,14 @@
+import { lazy, Suspense } from 'react';
 import { Shell } from './components/Shell';
 import { Toasts } from './components/Toasts';
 import { useApp } from './context/AppContext';
+import { DiaryPage } from './features/diary/DiaryPage';
+import type { DiaryRepository } from './features/diary/DiaryRepository';
+import type { OperationsRepository } from './features/operations/OperationsRepository';
+import type { MarketRepository } from './features/market/MarketRepository';
 import { BackupPage } from './pages/Backup';
 import { CalculatorPage } from './pages/Calculator';
 import { DashboardPage } from './pages/Dashboard';
-import { FilamentsPage } from './pages/Filaments';
 import { Onboarding } from './pages/Onboarding';
 import { PrintView } from './pages/PrintView';
 import { ProjectDetailPage } from './pages/ProjectDetail';
@@ -12,7 +16,11 @@ import { ProjectsPage } from './pages/Projects';
 import { SettingsPage } from './pages/Settings';
 import { href, useRoute } from './router';
 
-export default function App() {
+const MarketPage = lazy(() => import('./features/market/MarketPage'));
+const FilamentsPage = lazy(() => import('./pages/Filaments').then((module) => ({ default: module.FilamentsPage })));
+const OperationsPage = lazy(() => import('./features/operations/OperationsPage'));
+
+export default function App({ diary, market, operations }: { diary?: DiaryRepository; market?: MarketRepository; operations?: OperationsRepository }) {
   const { data } = useApp();
   const route = useRoute();
 
@@ -26,11 +34,32 @@ export default function App() {
     switch (route.name) {
       case 'panel': page = <DashboardPage />; break;
       case 'nuevo': page = <CalculatorPage key={route.editId ?? 'nuevo'} editId={route.editId} />; break;
-      case 'proyectos': page = <ProjectsPage />; break;
-      case 'proyecto': page = <ProjectDetailPage key={route.id} id={route.id} />; break;
-      case 'filamentos': page = <FilamentsPage />; break;
+      case 'proyectos': page = <ProjectsPage key={route.status ?? 'todos'} initialStatus={route.status} showInventory={Boolean(operations)} />; break;
+      case 'proyecto': page = <ProjectDetailPage key={route.id} id={route.id} operations={operations} />; break;
+      case 'filamentos':
+        page = <Suspense fallback={<p role="status">Cargando filamentos…</p>}><FilamentsPage operations={operations} /></Suspense>;
+        break;
       case 'configuracion': page = <SettingsPage />; break;
       case 'respaldo': page = <BackupPage />; break;
+      case 'diario':
+        page = diary ? <DiaryPage repo={diary} /> : <p>Abre Costo3D con Supabase para acceder al Diario.</p>;
+        break;
+      case 'investigacion':
+        page = market ? (
+          <Suspense fallback={<p role="status">Cargando investigación…</p>}>
+            <MarketPage repo={market} />
+          </Suspense>
+        ) : <p>Abre Costo3D con Supabase para acceder a Investigación.</p>;
+        break;
+      case 'inventario':
+      case 'produccion':
+        page = operations ? (
+          <Suspense fallback={<p role="status">Cargando registros…</p>}>
+            <OperationsPage key={route.name === 'inventario' ? route.filamentId ?? route.name : route.name} repo={operations} section={route.name}
+              filamentId={route.name === 'inventario' ? route.filamentId : undefined} />
+          </Suspense>
+        ) : <p>Abre Costo3D con Supabase para acceder a Inventario y Producción.</p>;
+        break;
       default:
         page = (
           <div className="empty card">
@@ -40,7 +69,7 @@ export default function App() {
           </div>
         );
     }
-    content = <Shell route={route}>{page}</Shell>;
+    content = <Shell route={route} showDiary={Boolean(diary)} showMarket={Boolean(market)} showOperations={Boolean(operations)}>{page}</Shell>;
   }
 
   return (

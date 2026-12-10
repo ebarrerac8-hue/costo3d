@@ -4,15 +4,39 @@ import type { ThemePreference } from '../models/types';
 import { href, type Route } from '../router';
 import { Icon, type IconName } from './Icon';
 
-type Section = 'panel' | 'nuevo' | 'proyectos' | 'filamentos' | 'configuracion' | 'respaldo';
+type Section = 'panel' | 'nuevo' | 'proyectos' | 'filamentos' | 'configuracion' | 'respaldo' | 'diario' | 'investigacion' | 'inventario' | 'produccion';
 
-const NAV: { section: Section; path: string; label: string; icon: IconName }[] = [
-  { section: 'panel', path: '/panel', label: 'Panel principal', icon: 'panel' },
-  { section: 'nuevo', path: '/nuevo', label: 'Nuevo cálculo', icon: 'plus' },
-  { section: 'proyectos', path: '/proyectos', label: 'Mis proyectos', icon: 'folder' },
-  { section: 'filamentos', path: '/filamentos', label: 'Filamentos', icon: 'spool' },
-  { section: 'configuracion', path: '/configuracion', label: 'Configuración', icon: 'settings' },
-  { section: 'respaldo', path: '/respaldo', label: 'Respaldo', icon: 'backup' },
+type NavItem = { section: Section; path: string; label: string; icon: IconName };
+
+const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
+  {
+    id: 'menu-trabajo',
+    label: 'Trabajo',
+    items: [
+      { section: 'panel', path: '/panel', label: 'Panel principal', icon: 'panel' },
+      { section: 'nuevo', path: '/nuevo', label: 'Calculadora', icon: 'plus' },
+      { section: 'proyectos', path: '/proyectos', label: 'Mis proyectos', icon: 'folder' },
+      { section: 'filamentos', path: '/filamentos', label: 'Filamentos', icon: 'spool' },
+      { section: 'diario', path: '/diario', label: 'Diario', icon: 'file' },
+      { section: 'investigacion', path: '/investigacion', label: 'Investigación', icon: 'search' },
+    ],
+  },
+  {
+    id: 'menu-operaciones',
+    label: 'Operación',
+    items: [
+      { section: 'inventario', path: '/inventario', label: 'Inventario', icon: 'spool' },
+      { section: 'produccion', path: '/produccion', label: 'Producción', icon: 'cube' },
+    ],
+  },
+  {
+    id: 'menu-ajustes',
+    label: 'Ajustes',
+    items: [
+      { section: 'configuracion', path: '/configuracion', label: 'Configuración', icon: 'settings' },
+      { section: 'respaldo', path: '/respaldo', label: 'Respaldo', icon: 'backup' },
+    ],
+  },
 ];
 
 function sectionOf(route: Route): Section | null {
@@ -24,6 +48,10 @@ function sectionOf(route: Route): Section | null {
     case 'filamentos': return 'filamentos';
     case 'configuracion': return 'configuracion';
     case 'respaldo': return 'respaldo';
+    case 'diario': return 'diario';
+    case 'investigacion': return 'investigacion';
+    case 'inventario': return 'inventario';
+    case 'produccion': return 'produccion';
     default: return null;
   }
 }
@@ -34,7 +62,7 @@ const THEMES: { value: ThemePreference; label: string; icon: IconName }[] = [
   { value: 'dark', label: 'Oscuro', icon: 'moon' },
 ];
 
-export function Shell({ route, children }: { route: Route; children: ReactNode }) {
+export function Shell({ route, showDiary, showMarket, showOperations, children }: { route: Route; showDiary: boolean; showMarket: boolean; showOperations: boolean; children: ReactNode }) {
   const { data, setTheme } = useApp();
   const [open, setOpen] = useState(false);
   const active = sectionOf(route);
@@ -63,15 +91,25 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       <aside className={`sidebar${open ? ' open' : ''}`}>
         <a className="brand desktop-only" href={href('/nuevo')}><span className="brand-mark"><Icon name="cube" size={20} /></span>Costo3D</a>
         <nav id="menu-principal" aria-label="Principal">
-          <ul>
-            {NAV.map((n) => (
-              <li key={n.section}>
-                <a href={href(n.path)} className={n.section === active ? 'active' : undefined} aria-current={n.section === active ? 'page' : undefined}>
-                  <Icon name={n.icon} />{n.label}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {NAV_GROUPS.filter(({ id }) => showOperations || id !== 'menu-operaciones').map(({ id, label, items }) => (
+            <section className="nav-group" key={id} aria-labelledby={id}>
+              <h2 id={id}>{label}</h2>
+              <ul>
+                {items.filter(({ section }) => (showDiary || section !== 'diario') && (showMarket || section !== 'investigacion')).map(({ section, path, label, icon }) => (
+                  <li key={section}>
+                    <a
+                      href={href(path)}
+                      className={section === active ? 'active' : undefined}
+                      aria-current={section === active ? 'page' : undefined}
+                      onClick={() => setOpen(false)}
+                    >
+                      <Icon name={icon} />{label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </nav>
         <div className="sidebar-foot">
           <p className="printer-name">{data.settings.printerName}</p>

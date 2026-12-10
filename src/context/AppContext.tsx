@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type {
   AppData, Filament, Project, ProjectStatus, Settings, ThemePreference,
 } from '../models/types';
+import { createBackup, type BackupFile } from '../storage/backup';
+import type { OperationsBackup } from '../storage/operationsBackup';
 import type { FormDraft, StorageRepository } from '../storage/StorageRepository';
 import { newId } from '../utils/id';
 import { buildExampleData } from '../utils/examples';
@@ -19,12 +21,14 @@ interface AppApi {
   saveSettings: (settings: Settings, opts?: { silent?: boolean }) => Promise<boolean>;
   setTheme: (theme: ThemePreference) => Promise<void>;
   saveFilament: (draft: FilamentDraft) => Promise<boolean>;
+  reloadFilaments: () => Promise<boolean>;
   deleteFilament: (id: string) => Promise<void>;
   saveProject: (project: Project, message?: string) => Promise<boolean>;
   deleteProject: (id: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<Project | null>;
   setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
-  replaceAll: (data: AppData) => Promise<boolean>;
+  exportBackup: () => Promise<BackupFile>;
+  replaceAll: (data: AppData, operations?: OperationsBackup) => Promise<boolean>;
   loadExample: () => Promise<void>;
   loadDraft: () => Promise<FormDraft | null>;
   saveDraft: (draft: FormDraft) => Promise<void>;
@@ -141,6 +145,10 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
         });
         if (ok) notify('ok', 'Filamento eliminado');
       },
+      reloadFilaments: () => attempt(async () => {
+        const { data: loaded } = await repo.load();
+        commit({ ...cur(), filaments: loaded.filaments });
+      }),
       saveProject,
       deleteProject: async (id) => {
         const ok = await attempt(async () => {
@@ -160,6 +168,7 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
           createdAt: now,
           updatedAt: now,
           status: 'cotizacion',
+          saleTotal: undefined,
         };
         const ok = await saveProject(copy, 'Proyecto duplicado');
         return ok ? copy : null;
@@ -169,11 +178,13 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
         if (!p) return;
         await saveProject({ ...p, status, updatedAt: new Date().toISOString() }, 'Estado actualizado');
       },
-      replaceAll: async (next) => {
+      exportBackup: async () => repo.exportBackup ? repo.exportBackup() : createBackup(cur()),
+      replaceAll: async (next, operations) => {
         const ok = await attempt(async () => {
-          await repo.replaceAll(next);
-          await repo.clearDraft();
+          if (operations && !repo.exportBackup) throw new Error('Abre Costo3D con Supabase para restaurar el inventario.');
+          await repo.replaceAll(next, operations);
           commit(next);
+          await repo.clearDraft().catch(() => notify('info', 'El respaldo se restauró. No se pudo limpiar el borrador local.'));
         });
         if (ok) notify('ok', 'Respaldo importado');
         return ok;

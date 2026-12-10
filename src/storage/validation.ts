@@ -57,6 +57,12 @@ function checkFilament(raw: unknown, index: number, errors: string[]): Filament 
   if (!isNonNeg(raw.spoolPrice) || !isNonNeg(raw.shippingAndTaxes)) errors.push(`${tag}: precio o envío no válidos.`);
   if (!isNum(raw.spoolWeightGrams) || raw.spoolWeightGrams <= 0) errors.push(`${tag}: el peso de la bobina debe ser mayor que 0.`);
   if (!isStr(raw.color)) errors.push(`${tag}: color no válido.`);
+  if (raw.costBasis !== undefined && !['estimado', 'reposicion', 'pagado'].includes(raw.costBasis as string)) {
+    errors.push(`${tag}: referencia de costo no válida.`);
+  }
+  if (raw.actualSpoolCost !== undefined && raw.actualSpoolCost !== null && !isNonNeg(raw.actualSpoolCost)) {
+    errors.push(`${tag}: gasto real no válido.`);
+  }
   if (!isStr(raw.createdAt) || !isStr(raw.updatedAt)) errors.push(`${tag}: fechas no válidas.`);
   return errors.length === before ? (raw as unknown as Filament) : null;
 }
@@ -74,6 +80,9 @@ function checkProject(raw: unknown, index: number, errors: string[]): Project | 
   if (raw.status !== undefined && !PROJECT_STATUSES.includes(raw.status as never)) errors.push(`${tag}: estado no válido.`);
   if (raw.notes !== undefined && !isStr(raw.notes)) errors.push(`${tag}: notas no válidas.`);
   if (raw.quoteNotes !== undefined && !isStr(raw.quoteNotes)) errors.push(`${tag}: notas comerciales no válidas.`);
+
+  if (raw.saleTotal !== undefined && !isNonNeg(raw.saleTotal)) errors.push(`${tag}: el total cobrado no es válido.`);
+  if (raw.quoteUnitPrice !== undefined && !isNonNeg(raw.quoteUnitPrice)) errors.push(`${tag}: el precio por pieza no es válido.`);
 
   const input = raw.input;
   if (!isObj(input)) {

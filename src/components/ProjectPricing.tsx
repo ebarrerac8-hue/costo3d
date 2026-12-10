@@ -1,0 +1,114 @@
+import { useState, type FormEvent } from 'react';
+import { useApp } from '../context/AppContext';
+import type { Project } from '../models/types';
+import { href } from '../router';
+import { formatMoney, formatNumber, formatPct } from '../utils/format';
+import { parseNumber } from '../utils/parse';
+import { costFormValues, MONEY_COST_FIELDS, priceWithCosts, TIME_COST_FIELDS } from '../utils/projectPricing';
+import { profitAtTotal, profitAtSale, quoteLines } from '../utils/projects';
+import { NumberField } from './Fields';
+
+function readMoney(text: string): { value?: number; error?: string } {
+  if (!text.trim()) return {};
+  const amount = parseNumber(text);
+  if (amount === null || !Number.isFinite(amount) || amount < 0 || amount > 999999999.99
+    || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-5) {
+    return { error: 'Usa un monto entre Q0 y Q999,999,999.99 con hasta dos decimales.' };
+  }
+  return { value: amount };
+}
+
+export default function ProjectPricing({ project }: { project: Project }) {
+  const { data, saveProject } = useApp();
+  const [sale, setSale] = useState(String(project.saleTotal ?? ''));
+  const [unitPrice, setUnitPrice] = useState(String(project.quoteUnitPrice ?? ''));
+  const [costs, setCosts] = useState(() => costFormValues(project));
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const rate = data.settings.laborHourValue;
+  const adjusted = priceWithCosts(project, costs, rate);
+  const saleAmount = readMoney(sale);
+  const quoteAmount = readMoney(unitPrice);
+  const preview = adjusted.project && !saleAmount.error && !quoteAmount.error
+    ? { ...adjusted.project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value }
+    : undefined;
+  const quote = preview && quoteLines(preview);
+  const saleProfit = preview && profitAtSale(preview);
+  const r = preview?.result;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || !preview) return;
+    setSaved(false);
+    setSaving(true);
+    try {
+      setSaved(await saveProject({ ...preview, updatedAt: new Date().toISOString() }));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function changeCost(key: keyof typeof costs, value: string) {
+    setCosts({ ...costs, [key]: value });
+    setSaved(false);
+  }
+
+  return (
+    <section className="card stack-sm">
+      <h2>Cotización y venta</h2>
+      <form className="stack-sm" onSubmit={submit} noValidate>
+        <fieldset className="market-fields grid-2" disabled={saving}>
+          <NumberField id="project-sale-total" label="Total cobrado" prefix="Q"
+            hint={`Monto de ${project.input.pieces} ${project.input.pieces === 1 ? 'pieza' : 'piezas'}. Dejalo vacío si todavía no cobraste.`}
+            value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error} />
+          <NumberField id="project-quote-unit" label="Precio a cotizar por pieza" prefix="Q"
+            hint="Prueba un precio por pieza. Al guardar, se usa en el PDF de cotización."
+            value={unitPrice} onChange={(value) => { setUnitPrice(value); setSaved(false); }} error={quoteAmount.error} />
+        </fieldset>
+        <details className="market-form-section">
+          <summary>Ajustar mano de obra y otros gastos</summary>
+          <div className="stack-sm">
+            <p className="field-hint">
+              Al cambiar los minutos de trabajo se usa la tarifa de {formatMoney(rate)} por hora de Configuración.
+              Ingresa solo el tiempo que trabajaste en el pedido.
+            </p>
+            <fieldset className="market-fields grid-3" disabled={saving} aria-label="Tiempo de trabajo">
+              {TIME_COST_FIELDS.map(({ key, label }) => (
+                <NumberField key={key} id={`pricing-${key}`} label={label} suffix="min"
+                  value={costs[key]} onChange={(value) => changeCost(key, value)} error={adjusted.errors[key]} />
+              ))}
+            </fieldset>
+            <fieldset className="market-fields grid-3" disabled={saving} aria-label="Gastos del pedido">
+              {MONEY_COST_FIELDS.map(({ key, label }) => (
+                <NumberField key={key} id={`pricing-${key}`} label={label} prefix="Q"
+                  value={costs[key]} onChange={(value) => changeCost(key, value)} error={adjusted.errors[key]} />
+              ))}
+            </fieldset>
+            {r && <p className="field-hint">Mano de obra calculada {formatMoney(r.laborCost)} por {formatNumber(r.activeMinutes, 2)} min.</p>}
+          </div>
+        </details>
+        {preview && r && quote && <>
+          <dl className="mini-stats">
+            <div><dt>Costo del pedido</dt><dd>{formatMoney(r.totalCost)}</dd></div>
+            <div><dt>Mínimo por pieza</dt><dd>{formatMoney(Math.ceil(r.minPricePerUnit * 100 - 1e-9) / 100)}</dd></div>
+            <div><dt>Por pieza con margen de {formatPct(r.effective.marginPct)}</dt><dd>{formatMoney(r.recommendedPricePerUnit)}</dd></div>
+          </dl>
+          <dl className="mini-stats">
+            <div><dt>Total a cotizar</dt><dd>{formatMoney(quote.total)}</dd></div>
+            <div><dt>Ganancia estimada al cotizar</dt><dd>{formatMoney(profitAtTotal(preview, quote.total))}</dd></div>
+            {saleProfit !== undefined && <div><dt>Ganancia sobre el cobro</dt><dd>{formatMoney(saleProfit)}</dd></div>}
+          </dl>
+          {quote.total < r.minPrice - 1e-9 && <p className="field-warn">La cotización queda por debajo del costo y las comisiones registrados.</p>}
+          {saleProfit !== undefined && saleProfit < -1e-9 && <p className="field-warn">El cobro no cubre el costo y las comisiones registrados.</p>}
+          <p className="field-hint">La vista previa incluye los gastos ingresados y las comisiones del proyecto. Los cambios se aplican al guardar.</p>
+        </>}
+        {r?.laborCost === 0 && <p className="field-hint">Este cálculo tiene Q0 de mano de obra. Puedes añadir tu tiempo en Ajustar mano de obra y otros gastos.</p>}
+        <div className="actions tight">
+          <button className="btn primary" type="submit" disabled={saving || !preview}>{saving ? 'Guardando…' : 'Guardar cotización y venta'}</button>
+          <a className="btn secondary" href={href(`/imprimir/${project.id}/cotizacion`)}>Ver cotización</a>
+          {saved && <span role="status">Cambios guardados</span>}
+        </div>
+      </form>
+    </section>
+  );
+}

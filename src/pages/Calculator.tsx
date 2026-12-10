@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { costPerGram } from '../calculations/calculator';
 import { NumberField, SelectField, TextField, Toggle } from '../components/Fields';
 import { Icon } from '../components/Icon';
@@ -11,6 +11,8 @@ import { newId } from '../utils/id';
 import {
   MAX_COLORS, emptyForm, filamentLabel, formFromProject, gramBreakdownCheck, hasAdvancedValues, isFormPristine, parseProjectForm,
 } from '../utils/projectForm';
+
+const ProjectImport = lazy(() => import('../components/ProjectImport'));
 
 const FLASH_NOTE = 'Utiliza el consumo total mostrado por Flash Studio, incluyendo modelo, soportes, torre de limpieza y purgas, cuando corresponda.';
 
@@ -134,6 +136,8 @@ export function CalculatorPage({ editId }: { editId?: string }) {
       input: parsed.input,
       result: parsed.result,
       status: editing?.status ?? 'cotizacion',
+      saleTotal: editing?.saleTotal,
+      quoteUnitPrice: editing?.quoteUnitPrice,
       notes: form.notes.trim() || undefined,
       quoteNotes: form.quoteNotes.trim() || undefined,
     };
@@ -183,6 +187,14 @@ export function CalculatorPage({ editId }: { editId?: string }) {
           </div>
         </div>
       )}
+
+      {!editId && <Suspense fallback={null}><ProjectImport filaments={data.filaments} settings={s} hasDraft={!isFormPristine(form)} onApply={(next) => {
+        setForm(next);
+        setAdvOpen(hasAdvancedValues(next));
+        setErrors({});
+        setFormErrors([]);
+        setDraftNotice(false);
+      }} /></Suspense>}
 
       <form className="stack" onSubmit={submit} noValidate>
         <section className="card stack-sm" aria-labelledby="datos-proyecto">

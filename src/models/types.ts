@@ -65,6 +65,8 @@ export interface Filament {
   shippingAndTaxes: number;
   spoolWeightGrams: number;
   color: string;
+  costBasis?: 'estimado' | 'reposicion' | 'pagado';
+  actualSpoolCost?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -155,6 +157,8 @@ export interface Project {
   input: ProjectInput;
   result: CalcResult;
   status?: ProjectStatus;
+  saleTotal?: number;
+  quoteUnitPrice?: number;
   /** Notas internas. */
   notes?: string;
   /** Notas comerciales: se muestran en la cotización. */

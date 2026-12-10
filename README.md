@@ -100,54 +100,17 @@ Notas de criterio:
 
 ## Publicar en GitHub Pages
 
-**Opción A, automática (recomendada)** — el archivo `.github/workflows/deploy.yml` ya está incluido:
+Para abrir Costo3D desde el teléfono o la computadora sin iniciar Vite, publica el frontend en GitHub Pages y utiliza el mismo proyecto de Supabase que usas en local. GitHub Pages sirve la aplicación y Supabase guarda los datos de la cuenta.
 
-1. Crea un repositorio en GitHub y sube el proyecto:
-   ```bash
-   git init
-   git add .
-   git commit -m "Costo3D"
-   git branch -M main
-   git remote add origin https://github.com/TU_USUARIO/costo3d.git
-   git push -u origin main
-   ```
-2. En GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-3. Cada `push` a `main` ejecuta pruebas, compila y publica. La dirección será `https://TU_USUARIO.github.io/costo3d/`.
+1. En el repositorio de GitHub, abre **Settings → Secrets and variables → Actions → Variables**.
+2. Crea `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` con el mismo proyecto y la misma clave publicable de tu `.env.local`. También puedes configurarlas como secretos de Actions con esos nombres. El frontend solo admite una clave publicable o la clave `anon` antigua.
+3. En **Settings → Pages → Build and deployment → Source**, selecciona **GitHub Actions**.
+4. Publica los cambios en `main` o ejecuta **Actions → Publicar en GitHub Pages → Run workflow**. El workflow prueba y compila la aplicación, y se detiene si falta la conexión a Supabase.
+5. El despliegue muestra el enlace de Pages. Ábrelo en el teléfono e inicia sesión con la misma cuenta que usas en local.
 
-**Opción B, manual:** `npm run build` y sube el contenido de `dist/` a una rama `gh-pages` (Settings → Pages → Deploy from a branch).
+Si ya aplicaste las migraciones de `supabase/migrations` al proyecto que usas en local, la versión publicada usa esa misma base. Para una base nueva, aplica primero las migraciones en orden. Las variables con prefijo `VITE_` se incluyen en el frontend. Mantén las claves privadas de Supabase y los respaldos fuera del repositorio y de la carpeta pública.
 
-`vite.config.ts` usa `base: './'` y la navegación usa `#/ruta`, por lo que funciona sin importar el nombre del repositorio.
-
-## Conectar Supabase en el futuro (sin rehacer la aplicación)
-
-La app ya está preparada: los componentes solo conocen `StorageRepository`, cuyos métodos son asíncronos. Pasos:
-
-1. **Crear tablas** en Supabase (ejemplo mínimo; guarda el contenido como JSON para facilitar migraciones):
-   ```sql
-   create table settings  (user_id uuid primary key references auth.users, data jsonb not null);
-   create table filaments (id uuid primary key, user_id uuid not null references auth.users, data jsonb not null);
-   create table projects  (id uuid primary key, user_id uuid not null references auth.users,
-                           data jsonb not null, updated_at timestamptz default now());
-   alter table settings  enable row level security;
-   alter table filaments enable row level security;
-   alter table projects  enable row level security;
-   -- una política por tabla, por ejemplo:
-   create policy "solo mis datos" on projects for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-   ```
-   (Repite la política en `settings` y `filaments`.) Los ids de la app son UUID; si algún dato antiguo no lo fuera, conviértelo al migrar.
-2. `npm install @supabase/supabase-js` y crea `.env.local` con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. La clave *anon* es pública por diseño: la seguridad real la dan las políticas RLS.
-3. Crea `src/storage/SupabaseRepository.ts` (parte de `FutureDatabaseRepository.ts`) e implementa cada método, por ejemplo:
-   ```ts
-   async upsertProject(p: Project) {
-     const { error } = await this.client.from('projects').upsert({ id: p.id, user_id: this.userId, data: p });
-     if (error) throw new Error('No se pudo guardar el proyecto.');
-   }
-   async load() { /* select de las 3 tablas → AppData (usa parseAppData para validar/migrar) */ }
-   ```
-   Para `replaceAll` usa una función RPC o inserciones por lotes.
-4. En `src/storage/index.ts` devuelve el nuevo repositorio en `createRepository()` (por ejemplo según una variable de entorno). Nada más cambia.
-5. **Migrar datos existentes:** exporta el respaldo JSON desde la versión local e impórtalo con la versión conectada.
-6. Añade inicio de sesión (Supabase Auth) antes de crear el repositorio, para obtener `userId`.
+`vite.config.ts` usa `base: './'` y la navegación usa `#/ruta`, por lo que funciona desde la subcarpeta del sitio de GitHub Pages.
 
 ## Pruebas
 

@@ -1,3 +1,5 @@
+import type { BackupFile } from './backup';
+import type { OperationsBackup } from './operationsBackup';
 import type { AppData, Filament, Preferences, Project, ProjectFormState, Settings } from '../models/types';
 
 export interface LoadResult {
@@ -25,7 +27,8 @@ export interface StorageRepository {
   upsertProject(project: Project): Promise<void>;
   deleteProject(id: string): Promise<void>;
   /** Reemplaza todos los datos (importación de respaldos). */
-  replaceAll(data: AppData): Promise<void>;
+  replaceAll(data: AppData, operations?: OperationsBackup): Promise<void>;
+  exportBackup?(): Promise<BackupFile>;
   loadDraft(): Promise<FormDraft | null>;
   saveDraft(draft: FormDraft): Promise<void>;
   clearDraft(): Promise<void>;

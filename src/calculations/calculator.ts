@@ -158,6 +158,30 @@ export class CalculationError extends Error {
   }
 }
 
+function priceBreakdown(subtotal: number, pieces: number, effective: CalcResult['effective']) {
+  const { commissionPct, commissionFixed, marginPct, failureRatePct } = effective;
+  const failures = failureReserve(subtotal, failureRatePct);
+  const totalCost = subtotal + failures;
+  const minPrice = minimumPrice(totalCost, commissionFixed, commissionPct);
+  const price = recommendedPrice(totalCost, commissionFixed, commissionPct, marginPct);
+  const commissionTotal = price * (commissionPct / 100) + commissionFixed;
+  const profit = price - totalCost - commissionTotal;
+  return {
+    productionSubtotal: subtotal, failureReserve: failures, totalCost, costPerUnit: totalCost / pieces,
+    minPrice, minPricePerUnit: minPrice / pieces, recommendedPrice: price, recommendedPricePerUnit: price / pieces,
+    commissionTotal, profit, profitPerUnit: profit / pieces, realMarginPct: price > 0 ? (profit / price) * 100 : 0,
+  };
+}
+
+type ExtraCosts = Pick<CalcResult, 'activeMinutes' | 'laborCost' | 'packagingCost' | 'deliveryCost' | 'otherCosts'>;
+
+/** Actualiza solo los gastos editados y mantiene la base de impresión del cálculo guardado. */
+export function updateExtraCosts(result: CalcResult, costs: ExtraCosts): CalcResult {
+  const subtotal = result.filamentCost + result.electricityCost + result.wearCost + result.maintenanceCost
+    + costs.laborCost + costs.packagingCost + costs.deliveryCost + costs.otherCosts;
+  return { ...result, ...costs, ...priceBreakdown(subtotal, result.pieces, result.effective) };
+}
+
 /** 12–13 y resto de fórmulas: calcula el resultado completo de un proyecto. */
 export function calculateProject(i: CalcInput): CalcResult {
   const errors = validateCalcInput(i);
@@ -194,14 +218,12 @@ export function calculateProject(i: CalcInput): CalcResult {
   if (s.failureRatePct > MAX_FAILURE_PCT) {
     warnings.push(`La tasa de fallos se limitó a ${MAX_FAILURE_PCT} %.`);
   }
-  const failures = failureReserve(productionSubtotal, s.failureRatePct);
-  const totalCost = productionSubtotal + failures;
-  const costPerUnit = totalCost / i.pieces;
-
-  const minPrice = minimumPrice(totalCost, i.commissionFixed, i.commissionPct);
-  const price = recommendedPrice(totalCost, i.commissionFixed, i.commissionPct, i.marginPct);
-  const commissionTotal = price * (i.commissionPct / 100) + i.commissionFixed;
-  const profit = price - totalCost - commissionTotal;
+  const effective = {
+    commissionPct: i.commissionPct,
+    commissionFixed: i.commissionFixed,
+    marginPct: i.marginPct,
+    failureRatePct: clampFailureRate(s.failureRatePct),
+  };
 
   return {
     printHours: i.printHours,
@@ -221,24 +243,8 @@ export function calculateProject(i: CalcInput): CalcResult {
     packagingCost: i.packagingCost,
     deliveryCost: i.deliveryCost,
     otherCosts: i.otherCosts,
-    productionSubtotal,
-    failureReserve: failures,
-    totalCost,
-    costPerUnit,
-    minPrice,
-    minPricePerUnit: minPrice / i.pieces,
-    recommendedPrice: price,
-    recommendedPricePerUnit: price / i.pieces,
-    commissionTotal,
-    profit,
-    profitPerUnit: profit / i.pieces,
-    realMarginPct: price > 0 ? (profit / price) * 100 : 0,
-    effective: {
-      commissionPct: i.commissionPct,
-      commissionFixed: i.commissionFixed,
-      marginPct: i.marginPct,
-      failureRatePct: clampFailureRate(s.failureRatePct),
-    },
+    ...priceBreakdown(productionSubtotal, i.pieces, effective),
+    effective,
     warnings,
   };
 }

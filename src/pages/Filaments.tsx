@@ -1,26 +1,43 @@
-import { useState } from 'react';
+import { gramsAvailable, linkedLots } from '../features/operations/projectStock';
+import type { Lot } from '../features/operations/types';
+import { href } from '../router';
+import { useEffect, useState } from 'react';
 import { costPerGram } from '../calculations/calculator';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { NumberField, SelectField, TextField } from '../components/Fields';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useApp } from '../context/AppContext';
+import type { OperationsRepository } from '../features/operations/OperationsRepository';
+import { FilamentPurchaseImport } from '../features/purchases/FilamentPurchaseImport';
 import { FILAMENT_TYPES, type Filament, type FilamentType } from '../models/types';
-import { formatMoney, formatPerGram } from '../utils/format';
+import { formatMoney, formatNumber, formatPerGram } from '../utils/format';
 import { isInvalid, parseNumber } from '../utils/parse';
 
 interface FilamentForm {
   id?: string; brand: string; name: string; type: FilamentType; spoolPrice: string; shipping: string;
   weight: string; color: string; currency: 'GTQ' | 'USD';
+  costBasis?: Filament['costBasis']; actualSpoolCost?: Filament['actualSpoolCost'];
 }
 
 const blank = (): FilamentForm => ({ brand: '', name: '', type: 'PLA', spoolPrice: '', shipping: '', weight: '1000', color: '#f26a1b', currency: 'GTQ' });
 const fromFilament = (f: Filament): FilamentForm => ({
   id: f.id, brand: f.brand, name: f.name, type: f.type, spoolPrice: String(f.spoolPrice),
   shipping: f.shippingAndTaxes ? String(f.shippingAndTaxes) : '', weight: String(f.spoolWeightGrams), color: f.color, currency: 'GTQ',
+  costBasis: f.costBasis, actualSpoolCost: f.actualSpoolCost,
 });
 
-export function FilamentsPage() {
+export function FilamentsPage({ operations }: { operations?: OperationsRepository }) {
+  const [lots, setLots] = useState<Lot[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    operations?.loadLots().then((value) => {
+      if (active) setLots(value);
+    }).catch(() => {
+      if (active) setLots(null);
+    });
+    return () => { active = false; };
+  }, [operations]);
   const { data, saveFilament, deleteFilament } = useApp();
   const [form, setForm] = useState<FilamentForm | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -61,6 +78,7 @@ export function FilamentsPage() {
     const ok = await saveFilament({
       id: form.id, brand: form.brand.trim(), name: form.name.trim(), type: form.type,
       spoolPrice: p.price, shippingAndTaxes: p.shipping, spoolWeightGrams: p.weight, color: form.color,
+      costBasis: form.costBasis, actualSpoolCost: form.actualSpoolCost,
     });
     if (ok) { setForm(null); setErrors({}); }
   };
@@ -74,6 +92,8 @@ export function FilamentsPage() {
         subtitle="Guarda tus bobinas frecuentes para no escribir precios en cada proyecto."
         actions={!form && <button type="button" className="btn primary" onClick={() => open(blank())}><Icon name="plus" />Nuevo filamento</button>}
       />
+
+      {operations && !form && <FilamentPurchaseImport repo={operations} onImported={async () => setLots(await operations.loadLots())} />}
 
       {form && (
         <form className="card stack-sm" onSubmit={submit} noValidate>
@@ -91,8 +111,8 @@ export function FilamentsPage() {
                 hint={form.currency === 'USD' ? `Se convertirá a quetzales a Q${rate} por dólar.` : undefined}
                 options={[{ value: 'GTQ', label: 'Quetzales (Q)' }, { value: 'USD', label: 'Dólares (US$)' }]} />
             )}
-            <NumberField id="fil-price" label="Precio pagado por la bobina" prefix={form.currency === 'USD' ? 'US$' : 'Q'} value={form.spoolPrice} onChange={(v) => set({ spoolPrice: v })} error={errors.spoolPrice} />
-            <NumberField id="fil-ship" label="Envío e impuestos" hint="Opcional. Lo que pagaste de más por esta bobina." prefix={form.currency === 'USD' ? 'US$' : 'Q'} value={form.shipping} onChange={(v) => set({ shipping: v })} error={errors.shipping} />
+            <NumberField id="fil-price" label={form.costBasis === 'estimado' || form.costBasis === 'reposicion' ? 'Precio de referencia de la bobina' : 'Precio pagado por la bobina'} prefix={form.currency === 'USD' ? 'US$' : 'Q'} value={form.spoolPrice} onChange={(v) => set({ spoolPrice: v })} error={errors.spoolPrice} />
+            <NumberField id="fil-ship" label="Envío e impuestos" hint="Opcional. Envío e impuestos incluidos al calcular el costo por gramo." prefix={form.currency === 'USD' ? 'US$' : 'Q'} value={form.shipping} onChange={(v) => set({ shipping: v })} error={errors.shipping} />
             <NumberField id="fil-weight" label="Peso neto de la bobina" suffix="g" value={form.weight} onChange={(v) => set({ weight: v })} error={errors.weight} />
           </div>
           <p className="cpg-preview" aria-live="polite">
@@ -114,25 +134,36 @@ export function FilamentsPage() {
         </div>
       ) : (
         <ul className="card-grid">
-          {data.filaments.map((f) => (
-            <li key={f.id} className="card filament-card">
-              <div className="filament-head">
-                <span className="dot" style={{ background: f.color }} aria-hidden="true" />
-                <div>
-                  <h3>{[f.brand, f.name].filter(Boolean).join(' ')}</h3>
-                  <p className="muted">{f.type} · bobina de {f.spoolWeightGrams} g</p>
+          {data.filaments.map((f) => {
+            const linked = lots && linkedLots(lots, f.id);
+            return (
+              <li key={f.id} className="card filament-card">
+                <div className="filament-head">
+                  <span className="dot" style={{ background: f.color }} aria-hidden="true" />
+                  <div>
+                    <h3>{[f.brand, f.name].filter(Boolean).join(' ')}</h3>
+                    <p className="muted">{f.type} · bobina de {f.spoolWeightGrams} g</p>
+                  </div>
                 </div>
-              </div>
-              <dl className="mini-stats">
-                <div><dt>Costo por gramo</dt><dd>{formatPerGram(costPerGram(f))}</dd></div>
-                <div><dt>Bobina + envío</dt><dd>{formatMoney(f.spoolPrice + f.shippingAndTaxes)}</dd></div>
-              </dl>
-              <div className="actions tight">
-                <button type="button" className="btn secondary small" onClick={() => open(fromFilament(f))}><Icon name="edit" size={16} />Editar</button>
-                <button type="button" className="btn ghost-danger small" onClick={() => setToDelete(f)}><Icon name="trash" size={16} />Eliminar</button>
-              </div>
-            </li>
-          ))}
+                <dl className="mini-stats">
+                  <div><dt>Costo por gramo</dt><dd>{formatPerGram(costPerGram(f))}</dd></div>
+                  <div><dt>Bobina + envío</dt><dd>{formatMoney(f.spoolPrice + f.shippingAndTaxes)}</dd></div>
+                  {linked && <div><dt>Inventario</dt><dd>{linked.length ? formatNumber(gramsAvailable(linked), 3) + ' g' : 'Sin bobinas vinculadas'}</dd></div>}
+                </dl>
+                {(f.costBasis === 'estimado' || f.costBasis === 'reposicion') && (
+                  <p className="field-hint">
+                    {f.costBasis === 'estimado' ? 'Costo estimado' : 'Costo de reposición'}
+                    {f.actualSpoolCost === null ? ' · Pago sin confirmar' : f.actualSpoolCost !== undefined ? ` · Pagaste ${formatMoney(f.actualSpoolCost)}` : ''}
+                  </p>
+                )}
+                <div className="actions tight">
+                  {operations && <a className="btn secondary small" href={href(`/inventario/${encodeURIComponent(f.id)}`)}>Ver bobinas</a>}
+                  <button type="button" className="btn secondary small" onClick={() => open(fromFilament(f))}><Icon name="edit" size={16} />Editar</button>
+                  <button type="button" className="btn ghost-danger small" onClick={() => setToDelete(f)}><Icon name="trash" size={16} />Eliminar</button>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 
