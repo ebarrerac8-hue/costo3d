@@ -124,8 +124,12 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
           {!source.trim() && <>
             <button type="button" className="btn secondary small" disabled={busy}
               onClick={() => changeSource(projectSalesTemplate())}>Ejemplo de cobro</button>
-            {onApply && <button type="button" className="btn secondary small" disabled={busy}
-              onClick={() => changeSource(projectImportTemplate(filaments))}>Ejemplo de cálculo</button>}
+            {onApply && <>
+              <button type="button" className="btn secondary small" disabled={busy}
+                onClick={() => changeSource(projectImportTemplate(filaments))}>Ejemplo de cálculo</button>
+              <button type="button" className="btn secondary small" disabled={busy}
+                onClick={() => changeSource(projectImportTemplate(filaments, true))}>Ejemplo de llavero</button>
+            </>}
           </>}
         </div>
         {error && <p className="field-error" role="alert">{error}</p>}

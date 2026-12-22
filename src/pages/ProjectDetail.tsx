@@ -7,7 +7,8 @@ import { StatusSelect } from '../components/StatusBadge';
 import { useApp } from '../context/AppContext';
 import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import { href, navigate } from '../router';
-import { formatDate } from '../utils/format';
+import { describeKeychainSize, keychainCosts, KEYCHAIN_DIFFICULTY } from '../utils/keychainPricing';
+import { formatDate, formatMoney, formatNumber } from '../utils/format';
 
 const ProjectPricing = lazy(() => import('../components/ProjectPricing'));
 const ProjectInventory = lazy(() => import('../features/operations/ProjectInventory'));
@@ -26,6 +27,9 @@ export function ProjectDetailPage({ id, operations }: { id: string; operations?:
       </div>
     );
   }
+
+  const keychain = project.kind !== 'sale' ? project.input.keychain : undefined;
+  const estimate = project.kind !== 'sale' && keychain ? keychainCosts(project.input) : undefined;
 
   return (
     <>
@@ -52,6 +56,17 @@ export function ProjectDetailPage({ id, operations }: { id: string; operations?:
         <StatusSelect id="detail-status" value={project.status} onChange={(s) => void setProjectStatus(project.id, s)} />
       </div>
 
+      {keychain && estimate && project.kind !== 'sale' && <section className="card stack-sm">
+        <h2>Llaveros del pedido</h2>
+        <p>{describeKeychainSize(keychain)} · Dificultad {KEYCHAIN_DIFFICULTY[keychain.difficulty].label.toLowerCase()} · {keychain.colorChanges} cambios de color</p>
+        <dl className="mini-stats">
+          <div><dt>Argollas</dt><dd>{formatMoney(estimate.rings)}</dd></div>
+          <div><dt>Bolsas</dt><dd>{formatMoney(project.input.pieces * keychain.bagUnitCost)}</dd></div>
+          <div><dt>Stickers</dt><dd>{formatMoney(project.input.pieces * keychain.stickerUnitCost)}</dd></div>
+          {estimate.purgeGrams > 0 && <div><dt>Purga adicional estimada</dt><dd>{formatNumber(estimate.purgeGrams, 3)} g · {formatMoney(estimate.purgeCost)}</dd></div>}
+        </dl>
+        <p className="field-hint">Diseño incluido en mano de obra: {formatNumber(estimate.designMinutes, 2)} min.</p>
+      </section>}
       <Suspense fallback={null}><ProjectPricing project={project} /></Suspense>
 
       {operations && project.kind !== 'sale' && <Suspense fallback={<p role="status">Consultando existencias…</p>}>

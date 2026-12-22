@@ -33,7 +33,7 @@ export default function App({ diary, market, operations }: { diary?: DiaryReposi
     let page;
     switch (route.name) {
       case 'panel': page = <DashboardPage />; break;
-      case 'nuevo': page = <CalculatorPage key={route.editId ?? 'nuevo'} editId={route.editId} />; break;
+      case 'nuevo': page = <CalculatorPage key={route.editId ?? 'nuevo'} editId={route.editId} operations={operations} />; break;
       case 'proyectos': page = <ProjectsPage key={route.status ?? 'todos'} initialStatus={route.status} showInventory={Boolean(operations)} />; break;
       case 'proyecto': page = <ProjectDetailPage key={route.id} id={route.id} operations={operations} />; break;
       case 'filamentos':

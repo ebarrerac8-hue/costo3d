@@ -1,4 +1,5 @@
 import { PROJECT_STATUSES, type Filament, type ProjectCostUpdate, type ProjectFormState, type ProjectRecord, type ProjectStatus, type Settings } from '../models/types';
+import { isKeychainDifficulty, KEYCHAIN_FIELDS } from './keychainPricing';
 import { newId } from './id';
 import { readProjectMoney } from './projectPricing';
 import { emptyForm, filamentLabel, parseProjectForm, projectColorLimit } from './projectForm';
@@ -36,14 +37,18 @@ function resolveProfile(reference: string, filaments: Filament[]): Filament {
   return matches[0];
 }
 
-export function projectImportTemplate(filaments: Filament[]): string {
+export function projectImportTemplate(filaments: Filament[], keychain = false): string {
   const profiles = filaments.slice(0, 2).map((profile) => {
     const label = filamentLabel(profile);
     const duplicates = filaments.filter((item) => filamentLabel(item).toLocaleLowerCase('es') === label.toLocaleLowerCase('es'));
     return duplicates.length > 1 ? profile.id : label;
   });
   return JSON.stringify({
-    name: 'Llaveros de ejemplo', printMinutes: 46, pieces: 2,
+    name: keychain ? 'Llaveros de ejemplo' : 'Piezas de ejemplo', printMinutes: 46, pieces: 2,
+    ...(keychain ? { keychain: {
+      lengthCm: 6, widthCm: 3.5, difficulty: 'media', colorChanges: 5, purgeGramsPerChange: 0,
+      ringUnitCost: 0.65, bagUnitCost: 0.25, stickerUnitCost: 0.05,
+    } } : {}),
     filaments: (profiles.length ? profiles : ['Marca Negro', 'Marca Rojo']).map((profile, i) => ({
       profile, grams: i === 0 ? 6.4 : 4.3,
     })),
@@ -63,13 +68,21 @@ export function parseProjectImport(source: string, filaments: Filament[], settin
 }
 
 function parseCalculation(input: Record<string, unknown>, filaments: Filament[], settings: Settings) {
-  verifyKeys(input, ['name', 'printMinutes', 'pieces', 'filaments', 'advanced', 'notes', 'quoteNotes', 'combinedPrints'], 'el proyecto');
+  verifyKeys(input, ['name', 'printMinutes', 'pieces', 'filaments', 'advanced', 'notes', 'quoteNotes', 'combinedPrints', 'keychain'], 'el proyecto');
 
   const form = emptyForm();
   if (input.combinedPrints !== undefined && typeof input.combinedPrints !== 'boolean') {
     throw new Error('combinedPrints debe ser true o false.');
   }
   form.combinedPrints = input.combinedPrints === true;
+  if (input.keychain !== undefined) {
+    const keychain = object(input.keychain, 'La cotización de llaveros');
+    verifyKeys(keychain, [...Object.keys(KEYCHAIN_FIELDS), 'difficulty'], 'la cotización de llaveros');
+    if (!isKeychainDifficulty(keychain.difficulty)) throw new Error('Usa dificultad sencilla, media o alta.');
+    const numeric = Object.keys(KEYCHAIN_FIELDS) as (keyof typeof KEYCHAIN_FIELDS)[];
+    const values = Object.fromEntries(numeric.map((key) => [key, String(readNumber(keychain[key], KEYCHAIN_FIELDS[key]))]));
+    form.keychain = { ...values, difficulty: keychain.difficulty } as ProjectFormState['keychain'];
+  }
   form.name = readText(input.name, 'El nombre');
   const minutes = readNumber(input.printMinutes, 'El tiempo total de impresión');
   if (!Number.isSafeInteger(minutes) || minutes < 1) throw new Error('Indica el tiempo total de impresión en minutos enteros, mayor que 0.');
@@ -150,7 +163,7 @@ function parseProjectRecord(raw: unknown, filaments: Filament[], settings: Setti
     quoteUnitPrice: optionalMoney(quoteUnitPrice, 'El precio a cotizar por pieza'),
   };
 
-  if (['printMinutes', 'filaments', 'advanced', 'combinedPrints'].some((field) => field in calculation)) {
+  if (['printMinutes', 'filaments', 'advanced', 'combinedPrints', 'keychain'].some((field) => field in calculation)) {
     const { form, input, result } = parseCalculation(calculation, filaments, settings);
     return { ...fields, name: form.name, notes: form.notes || undefined, quoteNotes: form.quoteNotes || undefined, input, result };
   }
@@ -186,7 +199,7 @@ function reviewCostUpdates(
         skipped++;
         continue;
       }
-      verifyKeys(calculation, ['printMinutes', 'filaments', 'advanced', 'combinedPrints'], 'el cálculo del cobro');
+      verifyKeys(calculation, ['printMinutes', 'filaments', 'advanced', 'combinedPrints', 'keychain'], 'el cálculo del cobro');
       const extraNotes = notes === undefined ? undefined : readText(notes, 'Las notas internas');
       const { input, result } = parseCalculation({
         ...calculation, name: existing.name, pieces: existing.pieces,

@@ -1,6 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { costPerGram } from '../calculations/calculator';
 import { NumberField, SelectField, TextField, Toggle } from '../components/Fields';
+import { KeychainPricingFields } from '../components/KeychainPricingFields';
+import type { OperationsRepository } from '../features/operations/OperationsRepository';
+import { emptyKeychainForm } from '../utils/keychainPricing';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useApp } from '../context/AppContext';
@@ -36,7 +39,7 @@ function sanitizeDraft(raw: ProjectFormState, filaments: Filament[]): ProjectFor
   return { ...base, ...raw, adv: { ...base.adv, ...(raw.adv ?? {}) }, usages };
 }
 
-export function CalculatorPage({ editId }: { editId?: string }) {
+export function CalculatorPage({ editId, operations }: { editId?: string; operations?: OperationsRepository }) {
   const { data, saveProject, loadDraft, saveDraft, clearDraft } = useApp();
   const editing = editId ? data.projects.find((p) => p.id === editId) : undefined;
   const [form, setForm] = useState<ProjectFormState | null>(null);
@@ -205,6 +208,11 @@ export function CalculatorPage({ editId }: { editId?: string }) {
           <h2 id="datos-proyecto">Datos del proyecto</h2>
           <TextField id="p-name" label="Nombre del proyecto" value={form.name} onChange={(v) => set({ name: v })} error={errors.name} maxLength={80} placeholder="Ej.: Soporte para auriculares" />
 
+          <Toggle id="p-keychain" label="Cotizar llaveros" checked={Boolean(form.keychain)}
+            onChange={(enabled) => set({ keychain: enabled ? emptyKeychainForm() : undefined })} />
+          {form.keychain && <KeychainPricingFields form={form.keychain} errors={errors} operations={operations}
+            onChange={(patch) => setForm((current) => current?.keychain ? { ...current, keychain: { ...current.keychain, ...patch } } : current)} />}
+
           <fieldset className="field-group">
             <legend>Tiempo de impresión</legend>
             <div className="grid-2 tight">
@@ -288,7 +296,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
             <fieldset className="field-group">
               <legend>Otros costos</legend>
               <div className="grid-3">
-                <NumberField id="a-pack" label="Costo de empaque" prefix="Q" placeholder={`Predeterminado: ${formatMoney(s.defaultPackagingCost)}`} value={form.adv.packagingCost} onChange={(v) => setAdv('packagingCost', v)} error={errors['adv.packagingCost']} />
+                <NumberField id="a-pack" label={form.keychain ? "Empaque extra del pedido" : "Costo de empaque"} prefix="Q" placeholder={form.keychain ? "0" : `Predeterminado: ${formatMoney(s.defaultPackagingCost)}`} value={form.adv.packagingCost} onChange={(v) => setAdv('packagingCost', v)} error={errors['adv.packagingCost']} />
                 <NumberField id="a-delivery" label="Costo de entrega" prefix="Q" value={form.adv.deliveryCost} onChange={(v) => setAdv('deliveryCost', v)} error={errors['adv.deliveryCost']} />
                 <NumberField id="a-other" label="Otros gastos" prefix="Q" value={form.adv.otherCosts} onChange={(v) => setAdv('otherCosts', v)} error={errors['adv.otherCosts']} />
               </div>

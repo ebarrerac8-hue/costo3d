@@ -1,5 +1,6 @@
 import { laborCost, updateExtraCosts } from '../calculations/calculator';
 import type { AdvancedInput, Project } from '../models/types';
+import { keychainCosts } from './keychainPricing';
 import { parseNumber } from './parse';
 
 export const TIME_COST_FIELDS = [
@@ -23,7 +24,8 @@ export function costFormValues(project: Project): CostForm {
   const { packagingCost, deliveryCost, otherCosts } = project.result;
   return {
     prepMinutes: String(prepMinutes), designMinutes: String(designMinutes), finishMinutes: String(finishMinutes),
-    packagingCost: String(packagingCost), deliveryCost: String(deliveryCost), otherCosts: String(otherCosts),
+    packagingCost: String(project.input.keychain ? project.input.advanced.packagingCost ?? 0 : packagingCost),
+    deliveryCost: String(deliveryCost), otherCosts: String(project.input.keychain ? project.input.advanced.otherCosts : otherCosts),
   };
 }
 
@@ -59,12 +61,14 @@ export function priceWithCosts(project: Project, form: CostForm, hourlyRate: num
     ...project.input.advanced, ...values,
     packagingCost: changed('packagingCost') ? values.packagingCost : project.input.advanced.packagingCost,
   };
-  const activeMinutes = revisedTime ? values.prepMinutes + values.designMinutes + values.finishMinutes : project.result.activeMinutes;
+  const input = { ...project.input, advanced };
+  const keychain = keychainCosts(input);
+  const activeMinutes = revisedTime ? values.prepMinutes + keychain.designMinutes + values.finishMinutes : project.result.activeMinutes;
   const result = updateExtraCosts(project.result, {
     activeMinutes, laborCost: revisedTime ? laborCost(activeMinutes, hourlyRate) : project.result.laborCost,
-    packagingCost: values.packagingCost, deliveryCost: values.deliveryCost, otherCosts: values.otherCosts,
+    packagingCost: values.packagingCost + keychain.packaging, deliveryCost: values.deliveryCost, otherCosts: values.otherCosts + keychain.extras,
   });
-  return { errors, project: { ...project, input: { ...project.input, advanced }, result } };
+  return { errors, project: { ...project, input, result } };
 }
 
 export function readProjectMoney(text: string): { value?: number; error?: string } {

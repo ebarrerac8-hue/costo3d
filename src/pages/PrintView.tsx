@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { STATUS_LABELS } from '../models/types';
 import { href } from '../router';
 import { formatDate, formatGrams, formatHours, formatMoney, formatPct } from '../utils/format';
+import { describeKeychainSize } from '../utils/keychainPricing';
 import { profitAtSale, quoteLines } from '../utils/projects';
 
 export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'interno' }) {
@@ -71,7 +72,7 @@ export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'inte
                     <tr><th scope="col">Descripción</th><th scope="col" className="num">Cantidad</th><th scope="col" className="num">Precio por unidad</th><th scope="col" className="num">Total</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td>{project.name}</td><td className="num">{q.pieces}</td><td className="num">{formatMoney(q.unitPrice)}</td><td className="num">{formatMoney(q.total)}</td></tr>
+                    <tr><td>{project.name}{project.input.keychain && <small className="block">{describeKeychainSize(project.input.keychain)}</small>}</td><td className="num">{q.pieces}</td><td className="num">{formatMoney(q.unitPrice)}</td><td className="num">{formatMoney(q.total)}</td></tr>
                   </tbody>
                 </table>
                 <p className="quote-total">Precio total: <strong>{formatMoney(q.total)}</strong></p>

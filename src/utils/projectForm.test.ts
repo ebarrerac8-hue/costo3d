@@ -3,6 +3,7 @@ import type { Filament, HistoricalSale, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
+import { keychainSize } from './keychainPricing';
 import { costFormValues, priceWithCosts } from './projectPricing';
 import { quoteLines, filterAndSort, projectsCsv, profitAtSale, summarize } from './projects';
 
@@ -97,6 +98,45 @@ describe('importación de cobros', () => {
       expect(() => reviewProjectImport(batch([first, { ...second, saleTotal: invalid }]), [], settings)).toThrow('Proyecto 2. El total cobrado');
     }
     expect(() => reviewProjectImport(JSON.stringify({ module: 'diario', entries: [] }), [], settings)).toThrow('Proyectos');
+  });
+});
+
+describe('cotización de llaveros', () => {
+  const payload = {
+    name: 'Pedido de prueba', pieces: 4, printMinutes: 60,
+    filaments: [{ profile: 'f1', grams: 10 }],
+    keychain: {
+      lengthCm: 5, widthCm: 3.6, difficulty: 'media', colorChanges: 8, purgeGramsPerChange: 0.25,
+      ringUnitCost: 0.65, bagUnitCost: 0.2, stickerUnitCost: 0.05,
+    },
+  };
+
+  it('cobra los insumos por pieza, la purga faltante y el diseño del pedido', () => {
+    const parsed = parseProjectImport(JSON.stringify(payload), [filament], { ...settings, defaultPackagingCost: 3 });
+    expect(parsed.result.packagingCost).toBe(1);
+    expect(parsed.result.otherCosts).toBeCloseTo(3);
+    expect(parsed.result.activeMinutes).toBe(12);
+    expect(parsed.result.totalGrams).toBe(10);
+    expect(parsed.input.keychain).toMatchObject(payload.keychain);
+    const project = { id: 'llavero', name: payload.name, input: parsed.input, result: parsed.result, createdAt: '', updatedAt: '' };
+    const costs = costFormValues(project);
+    expect(costs.packagingCost).toBe('0');
+    expect(costs.otherCosts).toBe('0');
+    const adjusted = priceWithCosts(project, { ...costs, packagingCost: '1', designMinutes: '20' }, settings.laborHourValue).project;
+    expect(adjusted?.result.packagingCost).toBe(2);
+    expect(adjusted?.result.otherCosts).toBeCloseTo(3);
+    expect(adjusted?.result.activeMinutes).toBe(20);
+    expect(formFromProject(adjusted!).keychain?.stickerUnitCost).toBe('0.05');
+  });
+
+  it('aplica ambos límites de tamaño y exige declarar el costo de los insumos', () => {
+    expect(keychainSize(5, 3.5)?.label).toBe('Pequeño');
+    expect(keychainSize(5, 3.6)?.label).toBe('Mediano');
+    expect(keychainSize(7, 5.1)?.label).toBe('Grande');
+    const source = (keychain: object) => JSON.stringify({ ...payload, keychain });
+    expect(() => parseProjectImport(source({ ...payload.keychain, lengthCm: 9.1 }), [filament], settings)).toThrow('El máximo del catálogo');
+    expect(() => parseProjectImport(source({ ...payload.keychain, stickerUnitCost: undefined }), [filament], settings)).toThrow('Sticker por pieza');
+    expect(() => parseProjectImport(source({ ...payload.keychain, colorChanges: 0 }), [filament], settings)).toThrow('Con cero cambios');
   });
 });
 

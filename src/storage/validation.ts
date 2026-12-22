@@ -1,4 +1,5 @@
 import { FILAMENT_TYPES, MAX_COMBINED_COLORS, MAX_PRINT_COLORS, PROJECT_STATUSES, type AppData, type Filament, type ProjectRecord, type Settings } from '../models/types';
+import { validateKeychainPricing } from '../utils/keychainPricing';
 import { DEFAULT_SETTINGS } from './defaults';
 import { migrateToCurrent, StorageError } from './migrations';
 
@@ -100,6 +101,7 @@ function checkProject(raw: unknown, index: number, errors: string[]): ProjectRec
     if (!isNonNeg(input.hours) || !isNonNeg(input.minutes)) errors.push(`${tag}: tiempo no válido.`);
     if (!isNum(input.pieces) || input.pieces < 1) errors.push(`${tag}: cantidad de piezas no válida.`);
     if (typeof input.multicolor !== 'boolean') errors.push(`${tag}: modo multicolor no válido.`);
+    if (input.keychain !== undefined && !validateKeychainPricing(input.keychain)) errors.push(`${tag}: cotización de llavero no válida.`);
     const maxColors = input.combinedPrints === true ? MAX_COMBINED_COLORS : MAX_PRINT_COLORS;
     if (input.combinedPrints !== undefined && typeof input.combinedPrints !== 'boolean') errors.push(`${tag}: varias tandas no válido.`);
     if (!Array.isArray(input.usages) || input.usages.length < 1 || input.usages.length > maxColors) {

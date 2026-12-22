@@ -1,3 +1,4 @@
+import { keychainCosts } from '../utils/keychainPricing';
 /**
  * Módulo ÚNICO de fórmulas de Costo3D.
  * Funciones puras: no leen almacenamiento ni interfaz.
@@ -95,6 +96,7 @@ export interface CalcInput {
 /** Combina los datos del proyecto con la configuración (aplica valores predeterminados). */
 export function buildCalcInput(input: ProjectInput, settings: Settings | CalcSettings): CalcInput {
   const a: AdvancedInput = input.advanced;
+  const keychain = keychainCosts(input);
   return {
     printHours: input.hours + input.minutes / 60,
     pieces: input.pieces,
@@ -103,11 +105,11 @@ export function buildCalcInput(input: ProjectInput, settings: Settings | CalcSet
     supportGrams: a.supportGrams,
     purgeGrams: a.purgeGrams,
     prepMinutes: a.prepMinutes,
-    designMinutes: a.designMinutes,
+    designMinutes: keychain.designMinutes,
     finishMinutes: a.finishMinutes,
-    packagingCost: a.packagingCost ?? settings.defaultPackagingCost,
+    packagingCost: (a.packagingCost ?? (input.keychain ? 0 : settings.defaultPackagingCost)) + keychain.packaging,
     deliveryCost: a.deliveryCost,
-    otherCosts: a.otherCosts,
+    otherCosts: a.otherCosts + keychain.extras,
     commissionPct: a.commissionPct ?? settings.commissionPct,
     commissionFixed: a.commissionFixed ?? settings.commissionFixed,
     marginPct: a.marginPct ?? settings.profitMarginPct,

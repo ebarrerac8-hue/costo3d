@@ -2,8 +2,9 @@ import { buildCalcInput, calculateProject, validateCalcInput } from '../calculat
 import { MAX_COMBINED_COLORS, MAX_PRINT_COLORS } from '../models/types';
 import { costPerGram } from '../calculations/calculator';
 import type {
-  AdvancedInput, CalcResult, Filament, FilamentUsage, Project, ProjectFormState, ProjectInput, Settings,
+  AdvancedInput, CalcResult, Filament, FilamentUsage, KeychainPricing, Project, ProjectFormState, ProjectInput, Settings,
 } from '../models/types';
+import { isKeychainDifficulty, keychainFormFromPricing, keychainSize, KEYCHAIN_FIELDS } from './keychainPricing';
 import { isInvalid, parseNumber } from './parse';
 
 export const projectColorLimit = (combinedPrints?: boolean) => combinedPrints ? MAX_COMBINED_COLORS : MAX_PRINT_COLORS;
@@ -30,6 +31,7 @@ export function formFromProject(p: Project): ProjectFormState {
   return {
     name: p.name,
     combinedPrints: p.input.combinedPrints,
+    keychain: p.input.keychain && keychainFormFromPricing(p.input.keychain),
     hours: textIfPositive(p.input.hours),
     minutes: textIfPositive(p.input.minutes),
     multicolor: p.input.multicolor,
@@ -50,7 +52,7 @@ export function formFromProject(p: Project): ProjectFormState {
 /** True si el formulario no tiene nada escrito (se ignora el filamento preseleccionado). */
 export function isFormPristine(f: ProjectFormState): boolean {
   return (
-    !f.combinedPrints && f.name.trim() === '' && f.hours === '' && f.minutes === '' && !f.multicolor && f.pieces === '1' &&
+    !f.keychain && !f.combinedPrints && f.name.trim() === '' && f.hours === '' && f.minutes === '' && !f.multicolor && f.pieces === '1' &&
     f.usages.length === 1 && f.usages[0].grams === '' &&
     Object.values(f.adv).every((v) => v === '') && f.notes === '' && f.quoteNotes === ''
   );
@@ -94,7 +96,7 @@ export function parseProjectForm(
     const n = parseNumber(value);
     if (n === null) return null;
     if (isInvalid(n)) fieldErrors[key] = `${label}: escribe un número.`;
-    else if (n < (opts.min ?? 0)) fieldErrors[key] = `${label}: no puede ser negativo.`;
+    else if (n < (opts.min ?? 0)) fieldErrors[key] = `${label}: es menor que el mínimo permitido.`;
     else if (opts.max !== undefined && n > opts.max) fieldErrors[key] = `${label}: el máximo es ${opts.max}.`;
     else if (opts.integer && !Number.isInteger(n)) fieldErrors[key] = `${label}: usa un número entero.`;
     else return n;
@@ -152,9 +154,35 @@ export function parseProjectForm(
     marginPct: read('adv.marginPct', a.marginPct, 'Margen de ganancia', { max: 99 }),
   };
 
+  let keychain: KeychainPricing | undefined;
+  if (form.keychain) {
+    const draft = form.keychain;
+    const fields = Object.keys(KEYCHAIN_FIELDS) as (keyof typeof KEYCHAIN_FIELDS)[];
+    const values = Object.fromEntries(fields.map((key) => {
+      const label = KEYCHAIN_FIELDS[key];
+      const errorKey = `keychain.${key}`;
+      const value = read(errorKey, draft[key], label, {
+        min: key === 'lengthCm' || key === 'widthCm' ? 0.001 : 0,
+        max: key === 'colorChanges' ? 100000 : 999999,
+        integer: key === 'colorChanges',
+      });
+      if (value === null && !fieldErrors[errorKey]) fieldErrors[errorKey] = `Indica ${label.toLocaleLowerCase('es')}.`;
+      return [key, value ?? 0];
+    })) as Omit<KeychainPricing, 'difficulty'>;
+    if (!isKeychainDifficulty(draft.difficulty)) fieldErrors['keychain.difficulty'] = 'Elige la dificultad.';
+    if (values.widthCm > values.lengthCm) fieldErrors['keychain.widthCm'] = 'Usa el lado más largo como largo.';
+    if (!keychainSize(values.lengthCm, values.widthCm)) {
+      fieldErrors['keychain.lengthCm'] = 'El máximo del catálogo es 9 cm de largo × 6 cm de ancho.';
+    }
+    if (!values.colorChanges && values.purgeGramsPerChange) {
+      fieldErrors['keychain.purgeGramsPerChange'] = 'Con cero cambios, usa cero gramos adicionales por cambio.';
+    }
+    keychain = { ...values, difficulty: draft.difficulty };
+  }
+
   if (Object.keys(fieldErrors).length) return { fieldErrors, formErrors: [] };
 
-  const input: ProjectInput = { hours, minutes, multicolor: form.multicolor, usages, pieces: piecesN as number, advanced, ...(form.combinedPrints ? { combinedPrints: true } : {}) };
+  const input: ProjectInput = { hours, minutes, multicolor: form.multicolor, usages, pieces: piecesN as number, advanced, ...(keychain ? { keychain } : {}), ...(form.combinedPrints ? { combinedPrints: true } : {}) };
   const calcInput = buildCalcInput(input, settings);
   const formErrors = validateCalcInput(calcInput);
   if (formErrors.length) return { fieldErrors, formErrors, input };

@@ -98,7 +98,23 @@ export interface AdvancedInput {
 export const MAX_PRINT_COLORS = 4;
 export const MAX_COMBINED_COLORS = 12;
 
+export interface KeychainPricing {
+  lengthCm: number;
+  widthCm: number;
+  difficulty: 'sencilla' | 'media' | 'alta';
+  colorChanges: number;
+  purgeGramsPerChange: number;
+  ringUnitCost: number;
+  bagUnitCost: number;
+  stickerUnitCost: number;
+}
+
+export type KeychainPricingForm = {
+  [Field in keyof KeychainPricing]: Field extends 'difficulty' ? KeychainPricing[Field] : string;
+};
+
 export interface ProjectInput {
+  keychain?: KeychainPricing;
   combinedPrints?: boolean;
   hours: number;
   minutes: number;
@@ -200,6 +216,7 @@ export interface AppData {
 
 /** Estado del formulario del proyecto (todo en texto, como lo escribe la persona). */
 export interface ProjectFormState {
+  keychain?: KeychainPricingForm;
   combinedPrints?: boolean;
   name: string;
   hours: string;

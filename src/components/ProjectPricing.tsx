@@ -58,7 +58,7 @@ export default function ProjectPricing({ project }: { project: ProjectRecord }) 
             hint={`Monto de ${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}.${historical ? '' : ' Dejalo vacío si todavía no cobraste.'}`}
             value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error ?? (historical && !sale.trim() ? 'Ingresa el monto cobrado.' : undefined)} />
           <NumberField id="project-quote-unit" label="Precio a cotizar por pieza" prefix="Q"
-            hint={historical ? undefined : 'Prueba un precio por pieza. Al guardar, se usa en el PDF de cotización.'}
+            hint={historical ? undefined : 'Dejá vacío para usar el precio recomendado, o guarda aquí un precio por pieza para el PDF.'}
             value={unitPrice} onChange={(value) => { setUnitPrice(value); setSaved(false); }} error={quoteAmount.error} />
         </fieldset>
         {costs && adjusted && <details className="market-form-section">
@@ -74,9 +74,12 @@ export default function ProjectPricing({ project }: { project: ProjectRecord }) 
                   value={costs[key]} onChange={(value) => changeCost(key, value)} error={adjusted.errors[key]} />
               ))}
             </fieldset>
+            {project.kind !== 'sale' && project.input.keychain && <p className="field-hint">
+              Argolla, bolsa, sticker y purga adicional se editan en el cálculo del llavero. Aquí puedes agregar otros gastos del pedido.
+            </p>}
             <fieldset className="market-fields grid-3" disabled={saving} aria-label="Gastos del pedido">
               {MONEY_COST_FIELDS.map(({ key, label }) => (
-                <NumberField key={key} id={`pricing-${key}`} label={label} prefix="Q"
+                <NumberField key={key} id={`pricing-${key}`} label={project.kind !== 'sale' && project.input.keychain && key === 'packagingCost' ? 'Empaque extra del pedido' : label} prefix="Q"
                   value={costs[key]} onChange={(value) => changeCost(key, value)} error={adjusted.errors[key]} />
               ))}
             </fieldset>
