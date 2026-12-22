@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Filament, Settings } from '../models/types';
+import type { Filament, HistoricalSale, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
@@ -66,6 +66,29 @@ describe('importación de cobros', () => {
     const raw = { ...first, saleTotal: 0, printMinutes: 15, filaments: [{ profile: 'f1', grams: 5 }] };
     expect(reviewProjectImport(JSON.stringify(raw), [filament], settings, true).projects)
       .toMatchObject([{ id: 'import-pedido-1', saleTotal: 0, result: { totalGrams: 5 } }]);
+  });
+
+  it('completa un cobro existente con seis colores y conserva el monto, fecha y notas', () => {
+    const sale: HistoricalSale = {
+      id: 'import-pedido-1', kind: 'sale', name: 'Pedido original', pieces: 4, saleTotal: 100,
+      status: 'entregado', quoteUnitPrice: 25, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+      notes: 'Cobro original',
+    };
+    const profiles = Array.from({ length: 6 }, (_, index) => ({ ...filament, id: String(index) }));
+    const source = JSON.stringify({ module: 'projects', version: 1, mode: 'complete-costs', projects: [{
+      id: 'pedido-1', combinedPrints: true, printMinutes: 120, notes: 'Datos del laminador',
+      filaments: profiles.map((profile) => ({ profile: profile.id, grams: 5 })),
+    }] });
+    const result = reviewProjectImport(source, profiles, settings, false, [sale]);
+    const project = result.updates?.[0]?.project;
+    expect(project).toMatchObject({
+      id: sale.id, name: sale.name, saleTotal: 100, status: 'entregado', quoteUnitPrice: 25,
+      createdAt: sale.createdAt, notes: 'Cobro original\n\nDatos del laminador',
+      input: { combinedPrints: true, pieces: 4 }, result: { totalGrams: 30, printHours: 2 },
+    });
+    expect(project?.input.usages).toHaveLength(6);
+    expect(() => reviewProjectImport(source, profiles, settings)).toThrow('No se encontró el cobro');
+    expect(reviewProjectImport(source, profiles, settings, false, [project!])).toMatchObject({ updates: [], skipped: 1 });
   });
 
   it('rechaza todo el archivo al encontrar un id repetido o un monto no válido', () => {

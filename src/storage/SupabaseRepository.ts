@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AppData, Filament, Preferences, ProjectRecord, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectCostUpdate, ProjectRecord, Settings } from '../models/types';
 import { createBackup } from './backup';
 import { parseOperationsBackup, type OperationsBackup } from './operationsBackup';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
@@ -112,6 +112,14 @@ export class SupabaseRepository implements StorageRepository {
       .eq('user_id', this.userId).in('id', projects.map((project) => project.id));
     checkError(readError, 'consultar los proyectos importados');
     return { records: (rows ?? []).map((row) => row.data as ProjectRecord), inserted: inserted?.length ?? 0 };
+  }
+
+  async completeProjectCost({ sale, project }: ProjectCostUpdate) {
+    const { data, error } = await this.client.from('projects').update({ data: project })
+      .eq('user_id', this.userId).eq('id', sale.id)
+      .eq('data->>kind', 'sale').eq('data->>updatedAt', sale.updatedAt).select('id');
+    checkError(error, 'agregar el cálculo al cobro');
+    return Boolean(data?.length);
   }
 
   deleteProject(id: string) { return this.deleteRecord('projects', id); }

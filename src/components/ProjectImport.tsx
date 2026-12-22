@@ -8,7 +8,7 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
   hasDraft?: boolean;
   onApply?: (form: ProjectFormState) => void;
 }) {
-  const { data: { filaments, settings, projects }, importProjects } = useApp();
+  const { data: { filaments, settings, projects }, importProjects, completeProjectCost } = useApp();
   const [source, setSource] = useState('');
   const [preview, setPreview] = useState<ReturnType<typeof reviewProjectImport> | null>(null);
   const [error, setError] = useState('');
@@ -48,7 +48,7 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
     setMessage('');
     setError('');
     try {
-      setPreview(reviewProjectImport(source, filaments, settings, Boolean(onApply)));
+      setPreview(reviewProjectImport(source, filaments, settings, Boolean(onApply), projects));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Revisa el JSON del proyecto.');
     }
@@ -69,6 +69,29 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
       changeSource('');
       const skipped = total - inserted;
       setMessage(`Proyectos guardados: ${inserted}.${skipped ? ` Proyectos que ya existían: ${skipped}.` : ''}`);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function saveCosts() {
+    if (!preview?.updates?.length || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      let saved = 0;
+      for (const update of preview.updates) {
+        if (await completeProjectCost(update)) saved++;
+      }
+      if (saved === preview.updates.length) {
+        changeSource('');
+      } else {
+        setPreview(null);
+        setError('Algunos cálculos siguen pendientes. Recarga la página y vuelve a revisar el archivo.');
+      }
+      setMessage(`Cálculos agregados: ${saved}.`);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -126,6 +149,31 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
               setMessage('Formulario rellenado. Revisa los datos y usa Calcular y guardar.');
             }}>{hasDraft ? 'Reemplazar formulario con JSON' : 'Rellenar formulario'}</button>
             <button type="button" className="btn secondary" onClick={() => setPreview(null)}>Cancelar vista previa</button>
+          </div>
+        </section>
+      )}
+      {preview?.updates && (
+        <section className="diary-preview stack-sm" aria-label="Vista previa de cálculos">
+          <h3>Agregar cálculos a los cobros guardados</h3>
+          {preview.skipped > 0 && <p>Proyectos con cálculo ya guardado: {preview.skipped}.</p>}
+          <ul className="plain-list">
+            {preview.updates.map(({ project, sale }) => <li key={project.id}>
+              <div><strong>{project.name}</strong>
+                <small className="muted block">
+                  {formatHours(project.result.printHours)} · {formatNumber(project.result.totalGrams, 3)} g · Costo estimado {formatMoney(project.result.totalCost)}
+                </small>
+                {project.input.usages.map((usage) => <small className="block" key={usage.filamentId}>
+                  {usage.label} · {formatNumber(usage.grams, 3)} g
+                </small>)}
+                {project.notes !== sale.notes && <p className="field-hint">{project.notes?.slice((sale.notes?.length ?? 0)).trim()}</p>}
+              </div>
+            </li>)}
+          </ul>
+          <div className="actions tight">
+            <button type="button" className="btn primary" disabled={busy || !preview.updates.length} onClick={() => void saveCosts()}>
+              {busy ? 'Guardando…' : 'Agregar cálculos'}
+            </button>
+            <button type="button" className="btn secondary" disabled={busy} onClick={() => setPreview(null)}>Cancelar vista previa</button>
           </div>
         </section>
       )}

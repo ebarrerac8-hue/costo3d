@@ -95,7 +95,11 @@ export interface AdvancedInput {
   marginPct: number | null;
 }
 
+export const MAX_PRINT_COLORS = 4;
+export const MAX_COMBINED_COLORS = 12;
+
 export interface ProjectInput {
+  combinedPrints?: boolean;
   hours: number;
   minutes: number;
   multicolor: boolean;
@@ -177,6 +181,11 @@ export interface HistoricalSale extends ProjectFields {
 
 export type ProjectRecord = Project | HistoricalSale;
 
+export interface ProjectCostUpdate {
+  sale: HistoricalSale;
+  project: Project;
+}
+
 export interface Preferences {
   theme: ThemePreference;
 }
@@ -191,6 +200,7 @@ export interface AppData {
 
 /** Estado del formulario del proyecto (todo en texto, como lo escribe la persona). */
 export interface ProjectFormState {
+  combinedPrints?: boolean;
   name: string;
   hours: string;
   minutes: string;

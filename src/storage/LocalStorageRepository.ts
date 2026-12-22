@@ -1,4 +1,4 @@
-import type { AppData, Filament, Preferences, ProjectRecord, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectCostUpdate, ProjectRecord, Settings } from '../models/types';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
 import { StorageError } from './migrations';
 import type { FormDraft, LoadResult, StorageRepository } from './StorageRepository';
@@ -136,6 +136,16 @@ export class LocalStorageRepository implements StorageRepository {
       this.cache = next;
     }
     return { records, inserted };
+  }
+
+  async completeProjectCost({ sale, project }: ProjectCostUpdate) {
+    const current = this.data();
+    const saved = current.projects.find((record) => record.id === sale.id);
+    if (saved?.kind !== 'sale' || saved.updatedAt !== sale.updatedAt) return false;
+    const next = { ...current, projects: current.projects.map((record) => record.id === sale.id ? project : record) };
+    this.persist(next);
+    this.cache = next;
+    return true;
   }
 
   async deleteProject(id: string): Promise<void> {

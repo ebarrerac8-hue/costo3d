@@ -1,11 +1,12 @@
 import { buildCalcInput, calculateProject, validateCalcInput } from '../calculations/calculator';
+import { MAX_COMBINED_COLORS, MAX_PRINT_COLORS } from '../models/types';
 import { costPerGram } from '../calculations/calculator';
 import type {
   AdvancedInput, CalcResult, Filament, FilamentUsage, Project, ProjectFormState, ProjectInput, Settings,
 } from '../models/types';
 import { isInvalid, parseNumber } from './parse';
 
-export const MAX_COLORS = 4;
+export const projectColorLimit = (combinedPrints?: boolean) => combinedPrints ? MAX_COMBINED_COLORS : MAX_PRINT_COLORS;
 export const filamentLabel = (f: Pick<Filament, 'brand' | 'name'>): string => [f.brand, f.name].filter(Boolean).join(' ');
 
 const emptyAdv = (): ProjectFormState['adv'] => ({
@@ -28,6 +29,7 @@ export function formFromProject(p: Project): ProjectFormState {
   const a = p.input.advanced;
   return {
     name: p.name,
+    combinedPrints: p.input.combinedPrints,
     hours: textIfPositive(p.input.hours),
     minutes: textIfPositive(p.input.minutes),
     multicolor: p.input.multicolor,
@@ -48,7 +50,7 @@ export function formFromProject(p: Project): ProjectFormState {
 /** True si el formulario no tiene nada escrito (se ignora el filamento preseleccionado). */
 export function isFormPristine(f: ProjectFormState): boolean {
   return (
-    f.name.trim() === '' && f.hours === '' && f.minutes === '' && !f.multicolor && f.pieces === '1' &&
+    !f.combinedPrints && f.name.trim() === '' && f.hours === '' && f.minutes === '' && !f.multicolor && f.pieces === '1' &&
     f.usages.length === 1 && f.usages[0].grams === '' &&
     Object.values(f.adv).every((v) => v === '') && f.notes === '' && f.quoteNotes === ''
   );
@@ -113,7 +115,9 @@ export function parseProjectForm(
   if (piecesN === null && !fieldErrors.pieces) fieldErrors.pieces = 'Indica cuántas piezas produces.';
   else if (piecesN !== null && piecesN < 1) fieldErrors.pieces = 'Debe ser al menos 1 pieza.';
 
-  const active = (form.multicolor ? form.usages : form.usages.slice(0, 1)).slice(0, MAX_COLORS);
+  const active = form.multicolor ? form.usages : form.usages.slice(0, 1);
+  const maxColors = projectColorLimit(form.combinedPrints);
+  if (active.length > maxColors) return { fieldErrors, formErrors: [`El pedido tiene más de ${maxColors} perfiles. Revisa la opción de varias tandas.`] };
   const usages: FilamentUsage[] = [];
   active.forEach((u, i) => {
     const grams = read(`usage-${i}-grams`, u.grams, 'Gramos');
@@ -150,7 +154,7 @@ export function parseProjectForm(
 
   if (Object.keys(fieldErrors).length) return { fieldErrors, formErrors: [] };
 
-  const input: ProjectInput = { hours, minutes, multicolor: form.multicolor, usages, pieces: piecesN as number, advanced };
+  const input: ProjectInput = { hours, minutes, multicolor: form.multicolor, usages, pieces: piecesN as number, advanced, ...(form.combinedPrints ? { combinedPrints: true } : {}) };
   const calcInput = buildCalcInput(input, settings);
   const formErrors = validateCalcInput(calcInput);
   if (formErrors.length) return { fieldErrors, formErrors, input };

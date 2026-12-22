@@ -1,7 +1,7 @@
-import { PROJECT_STATUSES, type Filament, type ProjectFormState, type ProjectRecord, type ProjectStatus, type Settings } from '../models/types';
+import { PROJECT_STATUSES, type Filament, type ProjectCostUpdate, type ProjectFormState, type ProjectRecord, type ProjectStatus, type Settings } from '../models/types';
 import { newId } from './id';
 import { readProjectMoney } from './projectPricing';
-import { emptyForm, filamentLabel, MAX_COLORS, parseProjectForm } from './projectForm';
+import { emptyForm, filamentLabel, parseProjectForm, projectColorLimit } from './projectForm';
 
 function object(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -63,9 +63,13 @@ export function parseProjectImport(source: string, filaments: Filament[], settin
 }
 
 function parseCalculation(input: Record<string, unknown>, filaments: Filament[], settings: Settings) {
-  verifyKeys(input, ['name', 'printMinutes', 'pieces', 'filaments', 'advanced', 'notes', 'quoteNotes'], 'el proyecto');
+  verifyKeys(input, ['name', 'printMinutes', 'pieces', 'filaments', 'advanced', 'notes', 'quoteNotes', 'combinedPrints'], 'el proyecto');
 
   const form = emptyForm();
+  if (input.combinedPrints !== undefined && typeof input.combinedPrints !== 'boolean') {
+    throw new Error('combinedPrints debe ser true o false.');
+  }
+  form.combinedPrints = input.combinedPrints === true;
   form.name = readText(input.name, 'El nombre');
   const minutes = readNumber(input.printMinutes, 'El tiempo total de impresión');
   if (!Number.isSafeInteger(minutes) || minutes < 1) throw new Error('Indica el tiempo total de impresión en minutos enteros, mayor que 0.');
@@ -75,8 +79,9 @@ function parseCalculation(input: Record<string, unknown>, filaments: Filament[],
   if (!Number.isSafeInteger(pieces) || pieces < 1) throw new Error('Indica un número entero de piezas, mayor que 0.');
   form.pieces = String(pieces);
 
-  if (!Array.isArray(input.filaments) || input.filaments.length < 1 || input.filaments.length > MAX_COLORS) {
-    throw new Error(`Incluye de 1 a ${MAX_COLORS} filamentos.`);
+  const maxColors = projectColorLimit(form.combinedPrints);
+  if (!Array.isArray(input.filaments) || input.filaments.length < 1 || input.filaments.length > maxColors) {
+    throw new Error(`Incluye de 1 a ${maxColors} filamentos.`);
   }
   form.multicolor = input.filaments.length > 1;
   form.usages = input.filaments.map((item, index) => {
@@ -145,7 +150,7 @@ function parseProjectRecord(raw: unknown, filaments: Filament[], settings: Setti
     quoteUnitPrice: optionalMoney(quoteUnitPrice, 'El precio a cotizar por pieza'),
   };
 
-  if (['printMinutes', 'filaments', 'advanced'].some((field) => field in calculation)) {
+  if (['printMinutes', 'filaments', 'advanced', 'combinedPrints'].some((field) => field in calculation)) {
     const { form, input, result } = parseCalculation(calculation, filaments, settings);
     return { ...fields, name: form.name, notes: form.notes || undefined, quoteNotes: form.quoteNotes || undefined, input, result };
   }
@@ -163,7 +168,53 @@ function parseProjectRecord(raw: unknown, filaments: Filament[], settings: Setti
   };
 }
 
-export function reviewProjectImport(source: string, filaments: Filament[], settings: Settings, fillCalculation = false) {
+function reviewCostUpdates(
+  rows: unknown[], projects: ProjectRecord[], filaments: Filament[], settings: Settings,
+) {
+  const ids = new Set<string>();
+  const updates: ProjectCostUpdate[] = [];
+  let skipped = 0;
+  for (const [index, value] of rows.entries()) {
+    try {
+      const { id, notes, ...calculation } = object(value, 'El cálculo');
+      const key = 'import-' + readText(id, 'El identificador');
+      if (ids.has(key)) throw new Error('El id está repetido en el archivo.');
+      ids.add(key);
+      const existing = projects.find((project) => project.id === key);
+      if (!existing) throw new Error('No se encontró el cobro que debe recibir este cálculo.');
+      if (existing.kind !== 'sale') {
+        skipped++;
+        continue;
+      }
+      verifyKeys(calculation, ['printMinutes', 'filaments', 'advanced', 'combinedPrints'], 'el cálculo del cobro');
+      const extraNotes = notes === undefined ? undefined : readText(notes, 'Las notas internas');
+      const { input, result } = parseCalculation({
+        ...calculation, name: existing.name, pieces: existing.pieces,
+      }, filaments, settings);
+      const { kind: _kind, pieces: _pieces, ...saleFields } = existing;
+      updates.push({
+        sale: existing,
+        project: {
+          ...saleFields, input, result, updatedAt: new Date().toISOString(),
+          notes: [existing.notes, extraNotes].filter(Boolean).join('\n\n') || undefined,
+        },
+      });
+    } catch (problem) {
+      if (!(problem instanceof Error)) throw problem;
+      throw new Error(`Proyecto ${index + 1}. ${problem.message}`);
+    }
+  }
+  return { updates, skipped } as const;
+}
+
+type ProjectImportReview =
+  | { form: ReturnType<typeof parseCalculation>; projects?: never; updates?: never; skipped?: never }
+  | { projects: ProjectRecord[]; form?: never; updates?: never; skipped?: never }
+  | { updates: ProjectCostUpdate[]; skipped: number; form?: never; projects?: never };
+
+export function reviewProjectImport(
+  source: string, filaments: Filament[], settings: Settings, fillCalculation = false, existing: ProjectRecord[] = [],
+): ProjectImportReview {
   const input = readJson(source);
   if (!('module' in input) && !('projects' in input)) {
     if (fillCalculation && !['id', 'saleTotal', 'quoteUnitPrice', 'status'].some((field) => field in input)) {
@@ -176,10 +227,12 @@ export function reviewProjectImport(source: string, filaments: Filament[], setti
   if (input.module !== 'projects' || input.version !== 1) {
     throw new Error('Usa un JSON de Proyectos con module «projects» y version 1.');
   }
-  verifyKeys(input, ['module', 'version', 'projects'], 'la importación');
+  verifyKeys(input, ['module', 'version', 'projects', 'mode'], 'la importación');
   if (!Array.isArray(input.projects) || input.projects.length < 1 || input.projects.length > 50) {
     throw new Error('Incluye entre 1 y 50 proyectos en el archivo.');
   }
+  if (input.mode === 'complete-costs') return reviewCostUpdates(input.projects, existing, filaments, settings);
+  if (input.mode !== undefined) throw new Error('El modo de importación no se reconoce.');
   const now = new Date().toISOString();
   const ids = new Set<string>();
   const projects = input.projects.map((raw, index) => {

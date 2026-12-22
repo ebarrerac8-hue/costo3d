@@ -1,6 +1,6 @@
 import type { BackupFile } from './backup';
 import type { OperationsBackup } from './operationsBackup';
-import type { AppData, Filament, Preferences, ProjectRecord, ProjectFormState, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectCostUpdate, ProjectRecord, ProjectFormState, Settings } from '../models/types';
 
 export interface LoadResult {
   data: AppData;
@@ -26,6 +26,7 @@ export interface StorageRepository {
   deleteFilament(id: string): Promise<void>;
   upsertProject(project: ProjectRecord): Promise<void>;
   insertProjects(projects: ProjectRecord[]): Promise<{ records: ProjectRecord[]; inserted: number }>;
+  completeProjectCost(update: ProjectCostUpdate): Promise<boolean>;
   deleteProject(id: string): Promise<void>;
   /** Reemplaza todos los datos (importación de respaldos). */
   replaceAll(data: AppData, operations?: OperationsBackup): Promise<void>;

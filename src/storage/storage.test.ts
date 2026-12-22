@@ -92,6 +92,22 @@ describe('LocalStorageRepository', () => {
     expect(parseBackup(JSON.stringify(createBackup(data)))).toMatchObject({ ok: true, data: { projects: data.projects } });
   });
 
+  it('completa el costo solo si sigue vigente el cobro revisado', async () => {
+    const repo = new LocalStorageRepository(new MemoryStore());
+    await repo.load();
+    const sale: HistoricalSale = {
+      kind: 'sale', id: 'p1', name: 'Cobro', pieces: 1, saleTotal: 100,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const modified = { ...sale, saleTotal: 90, updatedAt: '2026-01-02T00:00:00Z' };
+    await repo.upsertProject(modified);
+    expect(await repo.completeProjectCost({ sale, project: makeProject() })).toBe(false);
+    const project = { ...makeProject(), saleTotal: modified.saleTotal };
+    expect(await repo.completeProjectCost({ sale: modified, project })).toBe(true);
+    expect(await repo.completeProjectCost({ sale: modified, project })).toBe(false);
+    expect((await repo.load()).data.projects).toEqual([project]);
+  });
+
   it('no deja un lote parcial en memoria si falla el guardado', async () => {
     const store = new MemoryStore();
     const repo = new LocalStorageRepository(store);

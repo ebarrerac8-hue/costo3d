@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
-  AppData, Filament, Project, ProjectRecord, ProjectStatus, Settings, ThemePreference,
+  AppData, Filament, Project, ProjectCostUpdate, ProjectRecord, ProjectStatus, Settings, ThemePreference,
 } from '../models/types';
 import { createBackup, type BackupFile } from '../storage/backup';
 import type { OperationsBackup } from '../storage/operationsBackup';
@@ -25,6 +25,7 @@ interface AppApi {
   deleteFilament: (id: string) => Promise<void>;
   saveProject: (project: ProjectRecord, message?: string) => Promise<boolean>;
   importProjects: (projects: ProjectRecord[]) => Promise<number | null>;
+  completeProjectCost: (update: ProjectCostUpdate) => Promise<boolean>;
   deleteProject: (id: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<Project | null>;
   setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
@@ -162,6 +163,13 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
         });
         return ok ? inserted : null;
       },
+      completeProjectCost: (update) => attempt(async () => {
+        if (!await repo.completeProjectCost(update)) {
+          throw new Error('El cobro cambió en otra sesión. Recarga la página y vuelve a revisar el archivo.');
+        }
+        const current = cur();
+        commit({ ...current, projects: upsertById(current.projects, update.project) });
+      }),
       deleteProject: async (id) => {
         const ok = await attempt(async () => {
           await repo.deleteProject(id);

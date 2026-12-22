@@ -9,7 +9,7 @@ import { href, navigate } from '../router';
 import { formatGrams, formatMoney, formatPerGram } from '../utils/format';
 import { newId } from '../utils/id';
 import {
-  MAX_COLORS, emptyForm, filamentLabel, formFromProject, gramBreakdownCheck, hasAdvancedValues, isFormPristine, parseProjectForm,
+  projectColorLimit, emptyForm, filamentLabel, formFromProject, gramBreakdownCheck, hasAdvancedValues, isFormPristine, parseProjectForm,
 } from '../utils/projectForm';
 
 const ProjectImport = lazy(() => import('../components/ProjectImport'));
@@ -28,7 +28,7 @@ function suggestedFilamentId(filaments: Filament[], projects: ProjectRecord[]): 
 function sanitizeDraft(raw: ProjectFormState, filaments: Filament[]): ProjectFormState {
   const base = emptyForm();
   const usages = Array.isArray(raw.usages) && raw.usages.length
-    ? raw.usages.slice(0, MAX_COLORS).map((u) => ({
+    ? raw.usages.slice(0, projectColorLimit(raw.combinedPrints)).map((u) => ({
         filamentId: filaments.some((f) => f.id === u.filamentId) ? u.filamentId : '',
         grams: typeof u.grams === 'string' ? u.grams : '',
       }))
@@ -153,7 +153,8 @@ export function CalculatorPage({ editId }: { editId?: string }) {
     }
   };
 
-  const active = form.multicolor ? form.usages.slice(0, MAX_COLORS) : form.usages.slice(0, 1);
+  const maxColors = projectColorLimit(form.combinedPrints);
+  const active = form.multicolor ? form.usages : form.usages.slice(0, 1);
   const check = gramBreakdownCheck(form);
   const previousUsages = editing?.kind === 'sale' ? [] : editing?.input.usages ?? [];
   const optionsFor = (current: string) => {
@@ -213,7 +214,12 @@ export function CalculatorPage({ editId }: { editId?: string }) {
             {errors.time && <p className="field-error" role="alert">{errors.time}</p>}
           </fieldset>
 
-          <Toggle id="p-multicolor" label="Impresión multicolor" hint="Hasta cuatro filamentos en una misma pieza." checked={form.multicolor} onChange={toggleMulticolor} />
+          <Toggle id="p-combined-prints" label="Varias tandas de impresión"
+            hint="Suma el tiempo y el consumo de las tandas del pedido." checked={Boolean(form.combinedPrints)}
+            onChange={(combinedPrints) => set({ combinedPrints })} />
+          {form.multicolor && !form.combinedPrints && form.usages.length > maxColors &&
+            <p className="field-hint">Hay más de cuatro perfiles en este pedido. Mantén activadas las varias tandas o elimina los perfiles sobrantes.</p>}
+          <Toggle id="p-multicolor" label="Impresión multicolor" hint={form.combinedPrints ? `Hasta ${maxColors} perfiles en el pedido.` : `Hasta ${maxColors} filamentos por impresión.`} checked={form.multicolor} onChange={toggleMulticolor} />
 
           <div className="usage-list">
             {active.map((u, i) => (
@@ -238,7 +244,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
             ))}
             {form.multicolor && (
               <div className="usage-foot">
-                {active.length < MAX_COLORS && (
+                {active.length < maxColors && (
                   <button type="button" className="btn secondary small" onClick={() => set({ usages: [...form.usages.slice(0, active.length), { filamentId: '', grams: '' }] })}>
                     <Icon name="plus" size={16} />Agregar color
                   </button>

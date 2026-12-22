@@ -1,4 +1,4 @@
-import type { AppData, Filament, Preferences, ProjectRecord, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectCostUpdate, ProjectRecord, Settings } from '../models/types';
 import type { FormDraft, LoadResult, StorageRepository } from './StorageRepository';
 
 /**
@@ -20,6 +20,7 @@ export class FutureDatabaseRepository implements StorageRepository {
   async deleteFilament(_id: string): Promise<void> { this.notReady(); }
   async upsertProject(_project: ProjectRecord): Promise<void> { this.notReady(); }
   async insertProjects(_projects: ProjectRecord[]): Promise<never> { return this.notReady(); }
+  async completeProjectCost(_update: ProjectCostUpdate): Promise<never> { return this.notReady(); }
   async deleteProject(_id: string): Promise<void> { this.notReady(); }
   async replaceAll(_data: AppData): Promise<void> { this.notReady(); }
   async loadDraft(): Promise<FormDraft | null> { return this.notReady(); }
