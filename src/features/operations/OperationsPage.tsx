@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext';
 import { href } from '../../router';
 import { formatDate, formatDateTime, formatHours, formatMoney, formatNumber } from '../../utils/format';
 import { AdjustmentEditor, LotEditor, ProductionEditor, operationError } from './forms';
+import { AccessoryPurchaseImport } from '../purchases/AccessoryPurchaseImport';
 import { FilamentPurchaseImport } from '../purchases/FilamentPurchaseImport';
 import type { OperationsRepository } from './OperationsRepository';
 import { ProductionImportPanel } from './ProductionImportPanel';
@@ -133,15 +134,18 @@ export default function OperationsPage({ repo, section, filamentId }: { repo: Op
               </> : <p>El perfil trae el peso de fábrica. En Agregar bobina solo tenés que indicar cuántos gramos quedan. La bobina se vincula a este perfil al guardar.</p>}
             </section>
           )}
-          {inventory && !editor && !profile && <FilamentPurchaseImport repo={repo} onImported={async () => setSnapshot(await repo.load())} />}
-          {!inventory && !editor && <ProductionImportPanel lots={snapshot.lots} projects={data.projects.filter((project) => project.kind !== 'sale')} runs={snapshot.runs} busy={busy}
+          {inventory && !editor && !profile && <>
+            <FilamentPurchaseImport repo={repo} onImported={async () => setSnapshot(await repo.load())} />
+            <AccessoryPurchaseImport repo={repo} lots={snapshot.lots} onImported={async () => setSnapshot(await repo.load())} />
+          </>}
+          {!inventory && !editor && <ProductionImportPanel lots={snapshot.lots} projects={data.projects.filter((project) => 'input' in project)} runs={snapshot.runs} busy={busy}
             onImport={(rows) => change(() => repo.importProduction(rows))} />}
           {editor?.mode === 'lot' && <LotEditor lot={editor.lot} initialProfile={profile} filaments={data.filaments} busy={busy} onCancel={() => setEditor(null)}
             onSave={(lot) => change(() => repo.saveLot(lot, Boolean(editor.lot)), 'Lote guardado')} />}
           {editor?.mode === 'adjust' && <AdjustmentEditor lot={editor.lot} busy={busy} onCancel={() => setEditor(null)}
             onCount={(id, count, note) => change(() => repo.count(id, editor.lot, count, note), 'Saldo actualizado')}
             onSave={(id, delta, note) => change(() => repo.adjust(id, editor.lot.id, delta, note), 'Existencias ajustadas')} />}
-          {editor?.mode === 'run' && <ProductionEditor lots={snapshot.lots} projects={data.projects.filter((project) => project.kind !== 'sale')} busy={busy} onCancel={() => setEditor(null)}
+          {editor?.mode === 'run' && <ProductionEditor lots={snapshot.lots} projects={data.projects.filter((project) => 'input' in project)} busy={busy} onCancel={() => setEditor(null)}
             onSave={(id, run, materials) => change(() => repo.record(id, run, materials), 'Impresión guardada y existencias actualizadas')} />}
 
           {!inventory && !hasStock && (
@@ -300,3 +304,4 @@ function RunCard({ run, lots, movements, projectName }: {
     </>
   );
 }
+

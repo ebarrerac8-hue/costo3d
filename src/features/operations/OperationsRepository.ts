@@ -58,6 +58,19 @@ export class OperationsRepository {
     checkError(error, 'guardar el lote');
   }
 
+  async importAccessories(lots: Omit<Lot, 'created_at'>[]): Promise<{ saved: number; skipped: number }> {
+    if (!lots.length || lots.some((lot) => lot.kind !== 'accesorio')) {
+      throw new Error('Selecciona los accesorios que deseas importar.');
+    }
+    const { data, error } = await this.client.from('inventory_lots')
+      .upsert(lots.map((lot) => ({ ...lot, user_id: this.userId })), {
+        onConflict: 'user_id,id', ignoreDuplicates: true,
+      }).select('id');
+    checkError(error, 'importar los accesorios');
+    const saved = data?.length ?? 0;
+    return { saved, skipped: lots.length - saved };
+  }
+
   async linkFilament(lot: Lot, filamentId: string) {
     const { data, error } = await this.client.from('inventory_lots')
       .update({ metadata: { ...lot.metadata, filamentId } })
@@ -124,3 +137,4 @@ export class OperationsRepository {
     return data as { profiles: number; lots: number };
   }
 }
+
