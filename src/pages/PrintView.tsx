@@ -22,6 +22,13 @@ export function PrintView({ id, kind }: { id: string; kind: 'cotizacion' | 'inte
     );
   }
 
+  if (project.kind === 'sale') {
+    return <div className="boot">
+      <h1>El cálculo de este proyecto está pendiente</h1>
+      <p><a href={href(`/proyecto/${project.id}`)}>Volver al proyecto</a></p>
+    </div>;
+  }
+
   const r = project.result;
   const saleProfit = profitAtSale(project);
   const today = new Date().toISOString();

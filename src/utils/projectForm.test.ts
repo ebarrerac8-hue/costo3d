@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Filament, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
-import { parseProjectImport, projectImportTemplate } from './projectImport';
+import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
 import { costFormValues, priceWithCosts } from './projectPricing';
 import { quoteLines, filterAndSort, projectsCsv, profitAtSale, summarize } from './projects';
 
@@ -46,6 +46,34 @@ describe('importación de un cálculo', () => {
     const duplicates = [filament, { ...filament, id: 'f3' }];
     const project = parseProjectImport(projectImportTemplate(duplicates), duplicates, settings);
     expect(project.form.usages.map((usage) => usage.filamentId)).toEqual(['f1', 'f3']);
+  });
+});
+
+describe('importación de cobros', () => {
+  const first = { id: 'pedido-1', name: 'Primer pedido', pieces: 2, saleTotal: 100, quoteUnitPrice: 25 };
+  const second = { id: 'pedido-2', name: 'Segundo pedido', pieces: 4, saleTotal: 100 };
+  const batch = (projects: unknown[]) => JSON.stringify({ module: 'projects', version: 1, projects });
+
+  it('suma ambos pagos sin asignar inventario, costos ni ganancias ficticias', () => {
+    const { projects = [] } = reviewProjectImport(batch([first, second]), [], settings, true);
+    expect(projects).toMatchObject([{ kind: 'sale', quoteUnitPrice: 25 }, { kind: 'sale', pieces: 4 }]);
+    expect(projects.every((project) => !('input' in project) && !('result' in project))).toBe(true);
+    expect(summarize(projects)).toMatchObject({ soldCount: 2, collected: 200, pricedSales: 0 });
+    expect(projectsCsv(projects)).toContain(',100.00,\r\n');
+  });
+
+  it('puede guardar en un solo proyecto el cálculo y el monto cobrado, incluso Q0', () => {
+    const raw = { ...first, saleTotal: 0, printMinutes: 15, filaments: [{ profile: 'f1', grams: 5 }] };
+    expect(reviewProjectImport(JSON.stringify(raw), [filament], settings, true).projects)
+      .toMatchObject([{ id: 'import-pedido-1', saleTotal: 0, result: { totalGrams: 5 } }]);
+  });
+
+  it('rechaza todo el archivo al encontrar un id repetido o un monto no válido', () => {
+    expect(() => reviewProjectImport(batch([first, first]), [], settings)).toThrow('Proyecto 2. El id está repetido');
+    for (const invalid of [-1, '100', 19.123, null]) {
+      expect(() => reviewProjectImport(batch([first, { ...second, saleTotal: invalid }]), [], settings)).toThrow('Proyecto 2. El total cobrado');
+    }
+    expect(() => reviewProjectImport(JSON.stringify({ module: 'diario', entries: [] }), [], settings)).toThrow('Proyectos');
   });
 });
 

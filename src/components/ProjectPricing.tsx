@@ -1,40 +1,36 @@
 import { useState, type FormEvent } from 'react';
 import { useApp } from '../context/AppContext';
-import type { Project } from '../models/types';
+import type { ProjectRecord } from '../models/types';
 import { href } from '../router';
 import { formatMoney, formatNumber, formatPct } from '../utils/format';
-import { parseNumber } from '../utils/parse';
-import { costFormValues, MONEY_COST_FIELDS, priceWithCosts, TIME_COST_FIELDS } from '../utils/projectPricing';
+import { costFormValues, MONEY_COST_FIELDS, priceWithCosts, readProjectMoney, TIME_COST_FIELDS } from '../utils/projectPricing';
 import { profitAtTotal, profitAtSale, quoteLines } from '../utils/projects';
 import { NumberField } from './Fields';
 
-function readMoney(text: string): { value?: number; error?: string } {
-  if (!text.trim()) return {};
-  const amount = parseNumber(text);
-  if (amount === null || !Number.isFinite(amount) || amount < 0 || amount > 999999999.99
-    || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-5) {
-    return { error: 'Usa un monto entre Q0 y Q999,999,999.99 con hasta dos decimales.' };
-  }
-  return { value: amount };
-}
-
-export default function ProjectPricing({ project }: { project: Project }) {
+export default function ProjectPricing({ project }: { project: ProjectRecord }) {
   const { data, saveProject } = useApp();
   const [sale, setSale] = useState(String(project.saleTotal ?? ''));
   const [unitPrice, setUnitPrice] = useState(String(project.quoteUnitPrice ?? ''));
-  const [costs, setCosts] = useState(() => costFormValues(project));
+  const [costs, setCosts] = useState(() => project.kind === 'sale' ? null : costFormValues(project));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const rate = data.settings.laborHourValue;
-  const adjusted = priceWithCosts(project, costs, rate);
-  const saleAmount = readMoney(sale);
-  const quoteAmount = readMoney(unitPrice);
-  const preview = adjusted.project && !saleAmount.error && !quoteAmount.error
-    ? { ...adjusted.project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value }
-    : undefined;
-  const quote = preview && quoteLines(preview);
+  const historical = project.kind === 'sale';
+  const pieces = historical ? project.pieces : project.input.pieces;
+  const adjusted = !historical && costs ? priceWithCosts(project, costs, rate) : undefined;
+  const saleAmount = readProjectMoney(sale);
+  const quoteAmount = readProjectMoney(unitPrice);
+  let preview: ProjectRecord | undefined;
+  if (!saleAmount.error && !quoteAmount.error) {
+    if (historical && saleAmount.value !== undefined) {
+      preview = { ...project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value };
+    } else if (!historical && adjusted?.project) {
+      preview = { ...adjusted.project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value };
+    }
+  }
+  const quote = preview && preview.kind !== 'sale' && quoteLines(preview);
   const saleProfit = preview && profitAtSale(preview);
-  const r = preview?.result;
+  const r = preview?.kind === 'sale' ? undefined : preview?.result;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,24 +44,24 @@ export default function ProjectPricing({ project }: { project: Project }) {
     }
   }
 
-  function changeCost(key: keyof typeof costs, value: string) {
-    setCosts({ ...costs, [key]: value });
+  function changeCost(key: keyof NonNullable<typeof costs>, value: string) {
+    setCosts((current) => current && { ...current, [key]: value });
     setSaved(false);
   }
 
   return (
     <section className="card stack-sm">
-      <h2>Cotización y venta</h2>
+      <h2>{historical ? 'Cobro registrado' : 'Cotización y venta'}</h2>
       <form className="stack-sm" onSubmit={submit} noValidate>
         <fieldset className="market-fields grid-2" disabled={saving}>
           <NumberField id="project-sale-total" label="Total cobrado" prefix="Q"
-            hint={`Monto de ${project.input.pieces} ${project.input.pieces === 1 ? 'pieza' : 'piezas'}. Dejalo vacío si todavía no cobraste.`}
-            value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error} />
+            hint={`Monto de ${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}.${historical ? '' : ' Dejalo vacío si todavía no cobraste.'}`}
+            value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error ?? (historical && !sale.trim() ? 'Ingresa el monto cobrado.' : undefined)} />
           <NumberField id="project-quote-unit" label="Precio a cotizar por pieza" prefix="Q"
-            hint="Prueba un precio por pieza. Al guardar, se usa en el PDF de cotización."
+            hint={historical ? undefined : 'Prueba un precio por pieza. Al guardar, se usa en el PDF de cotización.'}
             value={unitPrice} onChange={(value) => { setUnitPrice(value); setSaved(false); }} error={quoteAmount.error} />
         </fieldset>
-        <details className="market-form-section">
+        {costs && adjusted && <details className="market-form-section">
           <summary>Ajustar mano de obra y otros gastos</summary>
           <div className="stack-sm">
             <p className="field-hint">
@@ -86,8 +82,8 @@ export default function ProjectPricing({ project }: { project: Project }) {
             </fieldset>
             {r && <p className="field-hint">Mano de obra calculada {formatMoney(r.laborCost)} por {formatNumber(r.activeMinutes, 2)} min.</p>}
           </div>
-        </details>
-        {preview && r && quote && <>
+        </details>}
+        {preview && preview.kind !== 'sale' && r && quote && <>
           <dl className="mini-stats">
             <div><dt>Costo del pedido</dt><dd>{formatMoney(r.totalCost)}</dd></div>
             <div><dt>Mínimo por pieza</dt><dd>{formatMoney(Math.ceil(r.minPricePerUnit * 100 - 1e-9) / 100)}</dd></div>
@@ -104,8 +100,8 @@ export default function ProjectPricing({ project }: { project: Project }) {
         </>}
         {r?.laborCost === 0 && <p className="field-hint">Este cálculo tiene Q0 de mano de obra. Puedes añadir tu tiempo en Ajustar mano de obra y otros gastos.</p>}
         <div className="actions tight">
-          <button className="btn primary" type="submit" disabled={saving || !preview}>{saving ? 'Guardando…' : 'Guardar cotización y venta'}</button>
-          <a className="btn secondary" href={href(`/imprimir/${project.id}/cotizacion`)}>Ver cotización</a>
+          <button className="btn primary" type="submit" disabled={saving || !preview}>{saving ? 'Guardando…' : historical ? 'Guardar cobro' : 'Guardar cotización y venta'}</button>
+          {!historical && <a className="btn secondary" href={href(`/imprimir/${project.id}/cotizacion`)}>Ver cotización</a>}
           {saved && <span role="status">Cambios guardados</span>}
         </div>
       </form>

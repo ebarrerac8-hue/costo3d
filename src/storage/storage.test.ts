@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCalcInput, calculateProject } from '../calculations/calculator';
-import type { Filament, Project } from '../models/types';
+import type { Filament, HistoricalSale, Project } from '../models/types';
 import { backupFileName, createBackup, parseBackup } from './backup';
 import type { OperationsBackup } from './operationsBackup';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
@@ -75,6 +75,35 @@ describe('LocalStorageRepository', () => {
     expect(data.projects[0].id).toBe('p2');
   });
 
+  it('importa cobros en lote y no reemplaza registros existentes al reintentar', async () => {
+    const store = new MemoryStore();
+    const repo = new LocalStorageRepository(store);
+    await repo.load();
+    const first: HistoricalSale = {
+      kind: 'sale', id: 'import-first', name: 'Primer pedido', pieces: 2, saleTotal: 100,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    };
+    const second = { ...first, id: 'import-second', name: 'Segundo pedido', pieces: 4 };
+    expect(await repo.insertProjects([first, second])).toMatchObject({ inserted: 2 });
+    await repo.upsertProject({ ...first, saleTotal: 90 });
+    expect(await repo.insertProjects([first, second])).toMatchObject({ inserted: 0, records: [{ saleTotal: 90 }, { saleTotal: 100 }] });
+    const { data } = await new LocalStorageRepository(store).load();
+    expect(data.projects).toMatchObject([{ kind: 'sale', saleTotal: 90 }, { kind: 'sale', saleTotal: 100 }]);
+    expect(parseBackup(JSON.stringify(createBackup(data)))).toMatchObject({ ok: true, data: { projects: data.projects } });
+  });
+
+  it('no deja un lote parcial en memoria si falla el guardado', async () => {
+    const store = new MemoryStore();
+    const repo = new LocalStorageRepository(store);
+    await repo.load();
+    const write = store.setItem.bind(store);
+    store.setItem = () => { throw new Error('Sin espacio'); };
+    const projects = [makeProject('p1'), makeProject('p2')];
+    await expect(repo.insertProjects(projects)).rejects.toThrow('No se pudo guardar');
+    store.setItem = write;
+    expect(await repo.insertProjects(projects)).toMatchObject({ inserted: 2 });
+  });
+
   it('no pierde campos nuevos de configuración al cargar datos antiguos', async () => {
     const store = new MemoryStore();
     const old = createEmptyData();
@@ -126,7 +155,8 @@ describe('respaldo JSON', () => {
     if (parsed.ok) {
       expect(parsed.data.projects.length).toBe(1);
       expect(parsed.data.filaments[0].id).toBe('f1');
-      expect(parsed.data.projects[0].result.totalCost).toBeCloseTo(data.projects[0].result.totalCost, 10);
+      const project = parsed.data.projects[0];
+      expect(project.kind === 'sale' ? undefined : project.result.totalCost).toBeCloseTo(data.projects[0].result.totalCost, 10);
     }
   });
 
@@ -163,7 +193,9 @@ describe('respaldo JSON', () => {
 
   it('rechaza proyectos con datos inválidos', () => {
     const bad = createBackup(data);
-    (bad.appData.projects[0].result as { totalCost: unknown }).totalCost = 'mucho';
+    const project = bad.appData.projects[0];
+    if (project.kind === 'sale') throw new Error('Se esperaba un proyecto con cálculo.');
+    (project.result as { totalCost: unknown }).totalCost = 'mucho';
     expect(parseBackup(JSON.stringify(bad)).ok).toBe(false);
     const bad2 = createBackup(data);
     (bad2.appData.filaments[0] as { spoolWeightGrams: number }).spoolWeightGrams = 0;

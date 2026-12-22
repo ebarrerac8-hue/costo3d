@@ -138,7 +138,7 @@ export default function MarketPage({ repo }: { repo: MarketRepository }) {
             <MarketEditor
               key={editor === 'new' ? 'new' : editor.id}
               initial={editor === 'new' ? undefined : editor}
-              projects={data.projects} busy={busy} onSave={save} onCancel={() => setEditor(null)}
+              projects={data.projects.filter((project) => project.kind !== 'sale')} busy={busy} onSave={save} onCancel={() => setEditor(null)}
             />
           )}
           <MarketImport repo={repo} ideas={ideas} disabled={busy || Boolean(editor)} onImport={importIdeas} />

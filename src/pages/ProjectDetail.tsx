@@ -34,12 +34,14 @@ export function ProjectDetailPage({ id, operations }: { id: string; operations?:
         subtitle={`Creado el ${formatDate(project.createdAt)} · Actualizado el ${formatDate(project.updatedAt)}`}
         actions={
           <>
-            <a className="btn secondary" href={href(`/editar/${project.id}`)}><Icon name="edit" />Editar</a>
+            <a className="btn secondary" href={href(`/editar/${project.id}`)}><Icon name="edit" />{project.kind === 'sale' ? 'Agregar cálculo' : 'Editar'}</a>
+            {project.kind !== 'sale' && <>
             <button type="button" className="btn secondary" onClick={async () => { const c = await duplicateProject(project.id); if (c) navigate(`/proyecto/${c.id}`); }}>
               <Icon name="copy" />Duplicar
             </button>
             <a className="btn primary" href={href(`/imprimir/${project.id}/cotizacion`)}><Icon name="file" />Cotización</a>
             <a className="btn secondary" href={href(`/imprimir/${project.id}/interno`)}><Icon name="print" />Informe interno</a>
+            </>}
             <button type="button" className="btn ghost-danger" onClick={() => setConfirming(true)}><Icon name="trash" />Eliminar</button>
           </>
         }
@@ -52,10 +54,10 @@ export function ProjectDetailPage({ id, operations }: { id: string; operations?:
 
       <Suspense fallback={null}><ProjectPricing project={project} /></Suspense>
 
-      {operations && <Suspense fallback={<p role="status">Consultando existencias…</p>}>
+      {operations && project.kind !== 'sale' && <Suspense fallback={<p role="status">Consultando existencias…</p>}>
         <ProjectInventory project={project} repo={operations} />
       </Suspense>}
-      <ResultView project={project} />
+      {project.kind !== 'sale' && <ResultView project={project} />}
 
       {(project.notes || project.quoteNotes) && (
         <section className="card stack-sm">

@@ -1,4 +1,6 @@
-import type { Filament, ProjectFormState, Settings } from '../models/types';
+import { PROJECT_STATUSES, type Filament, type ProjectFormState, type ProjectRecord, type ProjectStatus, type Settings } from '../models/types';
+import { newId } from './id';
+import { readProjectMoney } from './projectPricing';
 import { emptyForm, filamentLabel, MAX_COLORS, parseProjectForm } from './projectForm';
 
 function object(value: unknown, label: string): Record<string, unknown> {
@@ -48,12 +50,19 @@ export function projectImportTemplate(filaments: Filament[]): string {
   }, null, 2);
 }
 
-export function parseProjectImport(source: string, filaments: Filament[], settings: Settings) {
+function readJson(source: string): Record<string, unknown> {
   if (source.length > 40_000) throw new Error('El JSON del proyecto es demasiado largo.');
   let raw: unknown;
   try { raw = JSON.parse(source); } catch { throw new Error('Pega un objeto JSON válido.'); }
 
-  const input = object(raw, 'El proyecto');
+  return object(raw, 'El JSON');
+}
+
+export function parseProjectImport(source: string, filaments: Filament[], settings: Settings) {
+  return parseCalculation(readJson(source), filaments, settings);
+}
+
+function parseCalculation(input: Record<string, unknown>, filaments: Filament[], settings: Settings) {
   verifyKeys(input, ['name', 'printMinutes', 'pieces', 'filaments', 'advanced', 'notes', 'quoteNotes'], 'el proyecto');
 
   const form = emptyForm();
@@ -98,4 +107,93 @@ export function parseProjectImport(source: string, filaments: Filament[], settin
     throw new Error([...Object.values(parsed.fieldErrors), ...parsed.formErrors].join(' ') || 'Revisa los datos del proyecto.');
   }
   return { form, input: parsed.input, result: parsed.result };
+}
+
+export function projectSalesTemplate() {
+  return JSON.stringify({
+    module: 'projects',
+    version: 1,
+    projects: [{ id: newId(), name: 'Llaveros de ejemplo', pieces: 2, saleTotal: 50, status: 'entregado' }],
+  }, null, 2);
+}
+
+function optionalMoney(value: unknown, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  const amount = readNumber(value, label);
+  const parsed = readProjectMoney(String(amount));
+  if (parsed.error) throw new Error(`${label}. ${parsed.error}`);
+  return parsed.value;
+}
+
+function parseProjectRecord(raw: unknown, filaments: Filament[], settings: Settings, now: string): ProjectRecord {
+  const { id, saleTotal, quoteUnitPrice, status, ...calculation } = object(raw, 'El proyecto');
+  if (saleTotal !== undefined && id === undefined) throw new Error('Indica un id único para que el cobro no se duplique al importar de nuevo.');
+  const key = id === undefined ? newId() : readText(id, 'El identificador');
+  if (!/^[a-z0-9][a-z0-9_-]{0,99}$/i.test(key)) {
+    throw new Error('Usa un identificador de hasta 100 letras, números, guiones o guiones bajos.');
+  }
+  if (status !== undefined && !PROJECT_STATUSES.includes(status as ProjectStatus)) {
+    throw new Error('El estado debe ser cotizacion, pendiente, producido o entregado.');
+  }
+
+  const fields = {
+    id: `import-${key}`,
+    createdAt: now,
+    updatedAt: now,
+    status: (status as ProjectStatus | undefined) ?? 'cotizacion',
+    saleTotal: optionalMoney(saleTotal, 'El total cobrado'),
+    quoteUnitPrice: optionalMoney(quoteUnitPrice, 'El precio a cotizar por pieza'),
+  };
+
+  if (['printMinutes', 'filaments', 'advanced'].some((field) => field in calculation)) {
+    const { form, input, result } = parseCalculation(calculation, filaments, settings);
+    return { ...fields, name: form.name, notes: form.notes || undefined, quoteNotes: form.quoteNotes || undefined, input, result };
+  }
+
+  verifyKeys(calculation, ['name', 'pieces', 'notes', 'quoteNotes'], 'el cobro');
+  if (fields.saleTotal === undefined) throw new Error('Indica el total cobrado o incluye los datos del cálculo.');
+  const name = readText(calculation.name, 'El nombre');
+  if (!name || name.length > 80) throw new Error('Escribe un nombre de entre 1 y 80 caracteres.');
+  const pieces = readNumber(calculation.pieces, 'La cantidad de piezas');
+  if (!Number.isSafeInteger(pieces) || pieces < 1) throw new Error('Indica un número entero de piezas, mayor que 0.');
+  return {
+    ...fields, kind: 'sale', name, pieces, saleTotal: fields.saleTotal,
+    notes: calculation.notes === undefined ? undefined : readText(calculation.notes, 'Las notas internas'),
+    quoteNotes: calculation.quoteNotes === undefined ? undefined : readText(calculation.quoteNotes, 'Las notas comerciales'),
+  };
+}
+
+export function reviewProjectImport(source: string, filaments: Filament[], settings: Settings, fillCalculation = false) {
+  const input = readJson(source);
+  if (!('module' in input) && !('projects' in input)) {
+    if (fillCalculation && !['id', 'saleTotal', 'quoteUnitPrice', 'status'].some((field) => field in input)) {
+      return { form: parseCalculation(input, filaments, settings) } as const;
+    }
+    const projects = [parseProjectRecord(input, filaments, settings, new Date().toISOString())];
+    return { projects } as const;
+  }
+
+  if (input.module !== 'projects' || input.version !== 1) {
+    throw new Error('Usa un JSON de Proyectos con module «projects» y version 1.');
+  }
+  verifyKeys(input, ['module', 'version', 'projects'], 'la importación');
+  if (!Array.isArray(input.projects) || input.projects.length < 1 || input.projects.length > 50) {
+    throw new Error('Incluye entre 1 y 50 proyectos en el archivo.');
+  }
+  const now = new Date().toISOString();
+  const ids = new Set<string>();
+  const projects = input.projects.map((raw, index) => {
+    try {
+      const row = object(raw, 'El proyecto');
+      if (row.id === undefined) throw new Error('Indica un id único para que el cobro no se duplique al importar de nuevo.');
+      const project = parseProjectRecord(row, filaments, settings, now);
+      if (ids.has(project.id)) throw new Error('El id está repetido en el archivo.');
+      ids.add(project.id);
+      return project;
+    } catch (problem) {
+      if (!(problem instanceof Error)) throw problem;
+      throw new Error(`Proyecto ${index + 1}. ${problem.message}`);
+    }
+  });
+  return { projects } as const;
 }

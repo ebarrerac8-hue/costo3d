@@ -1,5 +1,5 @@
 import { round2 } from './format';
-import { STATUS_LABELS, type Project, type ProjectStatus } from '../models/types';
+import { STATUS_LABELS, type Project, type ProjectRecord, type ProjectStatus } from '../models/types';
 
 export interface Summary {
   count: number;
@@ -10,21 +10,26 @@ export interface Summary {
   soldCount: number;
   collected: number;
   soldProfit: number;
+  pricedSales: number;
 }
 
-export function summarize(projects: Project[]): Summary {
+export function summarize(projects: ProjectRecord[]): Summary {
   return projects.reduce<Summary>(
-    (s, p) => ({
-      count: s.count + 1,
-      quotedValue: s.quotedValue + quoteLines(p).total,
-      profit: s.profit + estimatedQuoteProfit(p),
-      hours: s.hours + p.result.printHours,
-      grams: s.grams + p.result.totalGrams,
-      soldCount: s.soldCount + Number(p.saleTotal !== undefined),
-      collected: s.collected + (p.saleTotal ?? 0),
-      soldProfit: s.soldProfit + (profitAtSale(p) ?? 0),
-    }),
-    { count: 0, quotedValue: 0, profit: 0, hours: 0, grams: 0, soldCount: 0, collected: 0, soldProfit: 0 },
+    (s, p) => {
+      const saleProfit = profitAtSale(p);
+      return {
+        count: s.count + 1,
+        quotedValue: s.quotedValue + (p.kind === 'sale' ? 0 : quoteLines(p).total),
+        profit: s.profit + (p.kind === 'sale' ? 0 : estimatedQuoteProfit(p)),
+        hours: s.hours + (p.kind === 'sale' ? 0 : p.result.printHours),
+        grams: s.grams + (p.kind === 'sale' ? 0 : p.result.totalGrams),
+        soldCount: s.soldCount + Number(p.saleTotal !== undefined),
+        collected: s.collected + (p.saleTotal ?? 0),
+        soldProfit: s.soldProfit + (saleProfit ?? 0),
+        pricedSales: s.pricedSales + Number(saleProfit !== undefined),
+      };
+    },
+    { count: 0, quotedValue: 0, profit: 0, hours: 0, grams: 0, soldCount: 0, collected: 0, soldProfit: 0, pricedSales: 0 },
   );
 }
 
@@ -32,7 +37,8 @@ export type SortKey = 'date' | 'cost' | 'price' | 'profit';
 export type SortDir = 'asc' | 'desc';
 export interface ProjectFilters { filament?: string; from?: string; to?: string }
 
-export function filamentLabels(project: Project): string[] {
+export function filamentLabels(project: ProjectRecord): string[] {
+  if (project.kind === 'sale') return [];
   return [...new Set(project.input.usages.map((usage) => usage.label).filter(Boolean))];
 }
 
@@ -45,19 +51,19 @@ function localDate(iso: string): string {
 }
 
 export function filterAndSort(
-  projects: Project[],
+  projects: ProjectRecord[],
   query: string,
   status: ProjectStatus | 'todos',
   sort: SortKey,
   dir: SortDir,
   filters: ProjectFilters = {},
-): Project[] {
+): ProjectRecord[] {
   const q = query.trim().toLowerCase();
-  const value = (p: Project): number => {
+  const value = (p: ProjectRecord): number | undefined => {
     switch (sort) {
-      case 'cost': return p.result.totalCost;
-      case 'price': return p.saleTotal ?? quoteLines(p).total;
-      case 'profit': return profitAtSale(p) ?? estimatedQuoteProfit(p);
+      case 'cost': return p.kind === 'sale' ? undefined : p.result.totalCost;
+      case 'price': return p.kind === 'sale' ? p.saleTotal : p.saleTotal ?? quoteLines(p).total;
+      case 'profit': return p.kind === 'sale' ? undefined : profitAtSale(p) ?? estimatedQuoteProfit(p);
       case 'date': return Date.parse(p.createdAt);
     }
   };
@@ -70,7 +76,12 @@ export function filterAndSort(
       const date = localDate(p.createdAt);
       return Boolean(date && (!filters.from || date >= filters.from) && (!filters.to || date <= filters.to));
     })
-    .sort((a, b) => (dir === 'asc' ? value(a) - value(b) : value(b) - value(a)));
+    .sort((a, b) => {
+      const left = value(a);
+      const right = value(b);
+      if (left === undefined || right === undefined) return Number(left === undefined) - Number(right === undefined);
+      return dir === 'asc' ? left - right : right - left;
+    });
 }
 
 function csvText(value: string): string {
@@ -78,20 +89,20 @@ function csvText(value: string): string {
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
-export function projectsCsv(projects: Project[]): string {
+export function projectsCsv(projects: ProjectRecord[]): string {
   const header = 'Proyecto,Fecha,Estado,Filamentos,Unidades,Minutos de impresión,Gramos,Costo total (Q),Precio recomendado (Q),Ganancia estimada (Q),Total a cotizar (Q),Total cobrado (Q),Ganancia sobre cobro (Q)';
   const rows = projects.map((project) => [
     csvText(project.name),
     csvText(localDate(project.createdAt)),
     csvText(STATUS_LABELS[project.status ?? 'cotizacion']),
     csvText(filamentLabels(project).join(' / ')),
-    project.input.pieces,
-    Math.round(project.result.printHours * 60),
-    project.result.totalGrams,
-    project.result.totalCost.toFixed(2),
-    project.result.recommendedPrice.toFixed(2),
-    project.result.profit.toFixed(2),
-    quoteLines(project).total.toFixed(2),
+    project.kind === 'sale' ? project.pieces : project.input.pieces,
+    project.kind === 'sale' ? '' : Math.round(project.result.printHours * 60),
+    project.kind === 'sale' ? '' : project.result.totalGrams,
+    project.kind === 'sale' ? '' : project.result.totalCost.toFixed(2),
+    project.kind === 'sale' ? '' : project.result.recommendedPrice.toFixed(2),
+    project.kind === 'sale' ? '' : project.result.profit.toFixed(2),
+    project.kind === 'sale' ? '' : quoteLines(project).total.toFixed(2),
     project.saleTotal?.toFixed(2) ?? '',
     profitAtSale(project)?.toFixed(2) ?? '',
   ].join(','));
@@ -111,8 +122,8 @@ export function profitAtTotal(p: Project, amount: number): number {
   return amount - p.result.totalCost - commissionFixed - amount * commissionPct / 100;
 }
 
-export function profitAtSale(p: Project): number | undefined {
-  return p.saleTotal === undefined ? undefined : profitAtTotal(p, p.saleTotal);
+export function profitAtSale(p: ProjectRecord): number | undefined {
+  return p.kind === 'sale' || p.saleTotal === undefined ? undefined : profitAtTotal(p, p.saleTotal);
 }
 
 export function estimatedQuoteProfit(p: Project): number {

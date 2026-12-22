@@ -66,14 +66,14 @@ export function DashboardPage() {
                   <span>
                     <a href={href(`/proyecto/${p.id}`)}><strong>{p.name}</strong></a>
                     <small className="muted block">
-                      {formatDate(p.updatedAt)} · {formatHours(p.result.printHours)} · {formatGrams(p.result.totalGrams)}
+                      {formatDate(p.updatedAt)} · {p.kind === 'sale' ? 'Costo pendiente' : `${formatHours(p.result.printHours)} · ${formatGrams(p.result.totalGrams)}`}
                     </small>
                   </span>
                   <span className="row-end">
                     <StatusBadge status={p.status} />
                     <span>
                       <small className="muted block">{p.saleTotal !== undefined ? 'Total cobrado' : 'Total a cotizar'}</small>
-                      <strong>{formatMoney(p.saleTotal ?? quoteLines(p).total)}</strong>
+                      <strong>{formatMoney(p.kind === 'sale' ? p.saleTotal : p.saleTotal ?? quoteLines(p).total)}</strong>
                     </span>
                   </span>
                 </li>

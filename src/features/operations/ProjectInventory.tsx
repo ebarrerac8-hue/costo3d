@@ -113,7 +113,7 @@ export default function ProjectInventory({ project, repo }: { project: Project; 
         {!draft && !reconciling && available && plan.materials.length > 12 && <p className="field-hint">El cálculo necesita más de 12 lotes. Registra el consumo en varias impresiones desde Producción.</p>}
         {reconciling && <StockReconciliation project={project} filaments={data.filaments} lots={snapshot.lots}
           movements={snapshot.movements} busy={busy} onCancel={() => setReconciling(false)} onSave={reconcile} />}
-        {draft && <ProductionEditor lots={snapshot.lots} projects={data.projects} initial={{ project, materials: draft }}
+        {draft && <ProductionEditor lots={snapshot.lots} projects={data.projects.filter((project) => project.kind !== 'sale')} initial={{ project, materials: draft }}
           busy={busy} onCancel={() => setDraft(null)} onSave={async (id, run, materials) => {
             setBusy(true);
             try {

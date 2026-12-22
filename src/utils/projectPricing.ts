@@ -66,3 +66,13 @@ export function priceWithCosts(project: Project, form: CostForm, hourlyRate: num
   });
   return { errors, project: { ...project, input: { ...project.input, advanced }, result } };
 }
+
+export function readProjectMoney(text: string): { value?: number; error?: string } {
+  if (!text.trim()) return {};
+  const amount = parseNumber(text);
+  if (amount === null || !Number.isFinite(amount) || amount < 0 || amount > 999999999.99
+    || Math.abs(amount * 100 - Math.round(amount * 100)) > 1e-5) {
+    return { error: 'Usa un monto entre Q0 y Q999,999,999.99 con hasta dos decimales.' };
+  }
+  return { value: amount };
+}

@@ -149,13 +149,11 @@ export interface CalcResult {
   warnings: string[];
 }
 
-export interface Project {
+interface ProjectFields {
   id: string;
   name: string;
   createdAt: string;
   updatedAt: string;
-  input: ProjectInput;
-  result: CalcResult;
   status?: ProjectStatus;
   saleTotal?: number;
   quoteUnitPrice?: number;
@@ -165,6 +163,20 @@ export interface Project {
   quoteNotes?: string;
 }
 
+export interface Project extends ProjectFields {
+  kind?: never;
+  input: ProjectInput;
+  result: CalcResult;
+}
+
+export interface HistoricalSale extends ProjectFields {
+  kind: 'sale';
+  pieces: number;
+  saleTotal: number;
+}
+
+export type ProjectRecord = Project | HistoricalSale;
+
 export interface Preferences {
   theme: ThemePreference;
 }
@@ -173,7 +185,7 @@ export interface AppData {
   schemaVersion: number;
   settings: Settings;
   filaments: Filament[];
-  projects: Project[];
+  projects: ProjectRecord[];
   preferences: Preferences;
 }
 

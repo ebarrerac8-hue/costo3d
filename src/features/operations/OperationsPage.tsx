@@ -134,14 +134,14 @@ export default function OperationsPage({ repo, section, filamentId }: { repo: Op
             </section>
           )}
           {inventory && !editor && !profile && <FilamentPurchaseImport repo={repo} onImported={async () => setSnapshot(await repo.load())} />}
-          {!inventory && !editor && <ProductionImportPanel lots={snapshot.lots} projects={data.projects} runs={snapshot.runs} busy={busy}
+          {!inventory && !editor && <ProductionImportPanel lots={snapshot.lots} projects={data.projects.filter((project) => project.kind !== 'sale')} runs={snapshot.runs} busy={busy}
             onImport={(rows) => change(() => repo.importProduction(rows))} />}
           {editor?.mode === 'lot' && <LotEditor lot={editor.lot} initialProfile={profile} filaments={data.filaments} busy={busy} onCancel={() => setEditor(null)}
             onSave={(lot) => change(() => repo.saveLot(lot, Boolean(editor.lot)), 'Lote guardado')} />}
           {editor?.mode === 'adjust' && <AdjustmentEditor lot={editor.lot} busy={busy} onCancel={() => setEditor(null)}
             onCount={(id, count, note) => change(() => repo.count(id, editor.lot, count, note), 'Saldo actualizado')}
             onSave={(id, delta, note) => change(() => repo.adjust(id, editor.lot.id, delta, note), 'Existencias ajustadas')} />}
-          {editor?.mode === 'run' && <ProductionEditor lots={snapshot.lots} projects={data.projects} busy={busy} onCancel={() => setEditor(null)}
+          {editor?.mode === 'run' && <ProductionEditor lots={snapshot.lots} projects={data.projects.filter((project) => project.kind !== 'sale')} busy={busy} onCancel={() => setEditor(null)}
             onSave={(id, run, materials) => change(() => repo.record(id, run, materials), 'Impresión guardada y existencias actualizadas')} />}
 
           {!inventory && !hasStock && (

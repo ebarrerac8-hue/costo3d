@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { StatusSelect } from '../components/StatusBadge';
 import { SummaryStrip } from '../components/SummaryStrip';
 import { useApp } from '../context/AppContext';
-import { PROJECT_STATUSES, STATUS_LABELS, type Project, type ProjectStatus } from '../models/types';
+import { PROJECT_STATUSES, STATUS_LABELS, type ProjectRecord, type ProjectStatus } from '../models/types';
 import { href } from '../router';
 import { downloadTextFile } from '../utils/download';
 import { formatDate, formatGrams, formatHours, formatMoney } from '../utils/format';
 import { estimatedQuoteProfit, filamentLabels, filterAndSort, profitAtSale, projectsCsv, quoteLines, type SortDir, type SortKey } from '../utils/projects';
+
+const ProjectImport = lazy(() => import('../components/ProjectImport'));
 
 export function ProjectsPage({ initialStatus = 'todos', showInventory = false }: { initialStatus?: ProjectStatus | 'todos'; showInventory?: boolean } = {}) {
   const { data, deleteProject, duplicateProject, setProjectStatus, loadExample } = useApp();
@@ -20,7 +22,7 @@ export function ProjectsPage({ initialStatus = 'todos', showInventory = false }:
   const [to, setTo] = useState('');
   const [sort, setSort] = useState<SortKey>('date');
   const [dir, setDir] = useState<SortDir>('desc');
-  const [toDelete, setToDelete] = useState<Project | null>(null);
+  const [toDelete, setToDelete] = useState<ProjectRecord | null>(null);
 
   const list = filterAndSort(data.projects, query, status, sort, dir, { filament, from, to });
   const filaments = [...new Set(data.projects.flatMap(filamentLabels))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -55,6 +57,8 @@ export function ProjectsPage({ initialStatus = 'todos', showInventory = false }:
           </>
         }
       />
+
+      <Suspense fallback={null}><ProjectImport /></Suspense>
 
       {data.projects.length === 0 ? (
         <div className="empty card">
@@ -131,24 +135,28 @@ export function ProjectsPage({ initialStatus = 'todos', showInventory = false }:
                     <div className="project-head">
                       <div>
                         <h3><a href={href(`/proyecto/${p.id}`)}>{p.name}</a></h3>
-                        <p className="muted">{formatDate(p.createdAt)} · {p.input.pieces} {p.input.pieces === 1 ? 'unidad' : 'unidades'} · {formatHours(p.result.printHours)} · {formatGrams(p.result.totalGrams)}</p>
-                        <p className="muted">{filamentLabels(p).join(' · ')}</p>
+                        <p className="muted">{formatDate(p.createdAt)} · {p.kind === 'sale'
+                          ? `${p.pieces} ${p.pieces === 1 ? 'unidad' : 'unidades'}`
+                          : `${p.input.pieces} ${p.input.pieces === 1 ? 'unidad' : 'unidades'} · ${formatHours(p.result.printHours)} · ${formatGrams(p.result.totalGrams)}`}</p>
+                        {p.kind !== 'sale' && <p className="muted">{filamentLabels(p).join(' · ')}</p>}
                       </div>
                       <StatusSelect id={`st-${p.id}`} value={p.status} onChange={(s) => void setProjectStatus(p.id, s)} />
                     </div>
                     <dl className="mini-stats">
-                      <div><dt>Costo total</dt><dd>{formatMoney(p.result.totalCost)}</dd></div>
+                      <div><dt>Costo total</dt><dd>{p.kind === 'sale' ? 'Pendiente' : formatMoney(p.result.totalCost)}</dd></div>
                       <div><dt>{p.saleTotal !== undefined ? 'Total cobrado' : p.quoteUnitPrice !== undefined ? 'Total a cotizar' : 'Precio por costo y margen'}</dt>
-                        <dd className="accent-text">{formatMoney(p.saleTotal ?? (p.quoteUnitPrice === undefined ? p.result.recommendedPrice : quoteLines(p).total))}</dd></div>
+                        <dd className="accent-text">{formatMoney(p.kind === 'sale' ? p.saleTotal : p.saleTotal ?? (p.quoteUnitPrice === undefined ? p.result.recommendedPrice : quoteLines(p).total))}</dd></div>
                       <div><dt>{p.saleTotal !== undefined ? 'Ganancia sobre el cobro' : 'Ganancia estimada'}</dt>
-                        <dd>{formatMoney(profitAtSale(p) ?? estimatedQuoteProfit(p))}</dd></div>
+                        <dd>{p.kind === 'sale' ? 'Pendiente' : formatMoney(profitAtSale(p) ?? estimatedQuoteProfit(p))}</dd></div>
                     </dl>
                     <div className="actions tight" role="group" aria-label={`Acciones para ${p.name}`}>
-                      <a className="btn secondary small" href={href(`/proyecto/${p.id}`)}><Icon name="open" size={16} />{showInventory ? 'Abrir y ver filamento' : 'Abrir'}</a>
-                      <a className="btn secondary small" href={href(`/editar/${p.id}`)}><Icon name="edit" size={16} />Editar</a>
+                      <a className="btn secondary small" href={href(`/proyecto/${p.id}`)}><Icon name="open" size={16} />{showInventory && p.kind !== 'sale' ? 'Abrir y ver filamento' : 'Abrir'}</a>
+                      <a className="btn secondary small" href={href(`/editar/${p.id}`)}><Icon name="edit" size={16} />{p.kind === 'sale' ? 'Agregar cálculo' : 'Editar'}</a>
+                      {p.kind !== 'sale' && <>
                       <button type="button" className="btn secondary small" onClick={() => void duplicateProject(p.id)}><Icon name="copy" size={16} />Duplicar</button>
                       <a className="btn secondary small" href={href(`/imprimir/${p.id}/cotizacion`)}><Icon name="file" size={16} />Cotización</a>
                       <a className="btn secondary small" href={href(`/imprimir/${p.id}/interno`)}><Icon name="print" size={16} />Informe</a>
+                      </>}
                       <button type="button" className="btn ghost-danger small" onClick={() => setToDelete(p)}><Icon name="trash" size={16} />Eliminar</button>
                     </div>
                   </li>

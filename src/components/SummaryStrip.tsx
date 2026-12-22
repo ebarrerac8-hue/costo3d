@@ -1,8 +1,8 @@
-import type { Project } from '../models/types';
+import type { ProjectRecord } from '../models/types';
 import { formatGrams, formatHours, formatMoney } from '../utils/format';
 import { summarize } from '../utils/projects';
 
-export function SummaryStrip({ projects }: { projects: Project[] }) {
+export function SummaryStrip({ projects }: { projects: ProjectRecord[] }) {
   const s = summarize(projects);
   const items: [string, string][] = [
     ['Proyectos', String(s.count)],
@@ -10,7 +10,9 @@ export function SummaryStrip({ projects }: { projects: Project[] }) {
     ['Ganancia estimada acumulada', formatMoney(s.profit)],
     ...(s.soldCount > 0 ? [
       ['Total cobrado', formatMoney(s.collected)],
-      ['Ganancia sobre cobros', formatMoney(s.soldProfit)],
+      ['Ganancia sobre cobros', s.pricedSales ? formatMoney(s.soldProfit) : 'Costos pendientes'],
+      ...(s.pricedSales > 0 && s.pricedSales < s.soldCount
+        ? [['Cobros con costo calculado', `${s.pricedSales} de ${s.soldCount}`]] : []),
     ] as [string, string][] : []),
     ['Horas de impresión', formatHours(s.hours)],
     ['Filamento calculado', formatGrams(s.grams)],

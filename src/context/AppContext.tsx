@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
-  AppData, Filament, Project, ProjectStatus, Settings, ThemePreference,
+  AppData, Filament, Project, ProjectRecord, ProjectStatus, Settings, ThemePreference,
 } from '../models/types';
 import { createBackup, type BackupFile } from '../storage/backup';
 import type { OperationsBackup } from '../storage/operationsBackup';
@@ -23,7 +23,8 @@ interface AppApi {
   saveFilament: (draft: FilamentDraft) => Promise<boolean>;
   reloadFilaments: () => Promise<boolean>;
   deleteFilament: (id: string) => Promise<void>;
-  saveProject: (project: Project, message?: string) => Promise<boolean>;
+  saveProject: (project: ProjectRecord, message?: string) => Promise<boolean>;
+  importProjects: (projects: ProjectRecord[]) => Promise<number | null>;
   deleteProject: (id: string) => Promise<void>;
   duplicateProject: (id: string) => Promise<Project | null>;
   setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
@@ -150,6 +151,17 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
         commit({ ...cur(), filaments: loaded.filaments });
       }),
       saveProject,
+      importProjects: async (projects) => {
+        let inserted = 0;
+        const ok = await attempt(async () => {
+          const result = await repo.insertProjects(projects);
+          const current = cur();
+          const known = new Set(current.projects.map((project) => project.id));
+          commit({ ...current, projects: [...current.projects, ...result.records.filter((project) => !known.has(project.id))] });
+          inserted = result.inserted;
+        });
+        return ok ? inserted : null;
+      },
       deleteProject: async (id) => {
         const ok = await attempt(async () => {
           await repo.deleteProject(id);
@@ -159,7 +171,7 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
       },
       duplicateProject: async (id) => {
         const original = cur().projects.find((p) => p.id === id);
-        if (!original) return null;
+        if (!original || original.kind === 'sale') return null;
         const now = new Date().toISOString();
         const copy: Project = {
           ...structuredCloneSafe(original),

@@ -1,4 +1,4 @@
-import { FILAMENT_TYPES, PROJECT_STATUSES, type AppData, type Filament, type Project, type Settings } from '../models/types';
+import { FILAMENT_TYPES, PROJECT_STATUSES, type AppData, type Filament, type ProjectRecord, type Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from './defaults';
 import { migrateToCurrent, StorageError } from './migrations';
 
@@ -67,7 +67,7 @@ function checkFilament(raw: unknown, index: number, errors: string[]): Filament 
   return errors.length === before ? (raw as unknown as Filament) : null;
 }
 
-function checkProject(raw: unknown, index: number, errors: string[]): Project | null {
+function checkProject(raw: unknown, index: number, errors: string[]): ProjectRecord | null {
   const tag = `Proyecto ${index + 1}`;
   if (!isObj(raw)) {
     errors.push(`${tag}: formato no válido.`);
@@ -83,6 +83,15 @@ function checkProject(raw: unknown, index: number, errors: string[]): Project | 
 
   if (raw.saleTotal !== undefined && !isNonNeg(raw.saleTotal)) errors.push(`${tag}: el total cobrado no es válido.`);
   if (raw.quoteUnitPrice !== undefined && !isNonNeg(raw.quoteUnitPrice)) errors.push(`${tag}: el precio por pieza no es válido.`);
+
+  if (raw.kind === 'sale') {
+    if (!isNum(raw.pieces) || !Number.isSafeInteger(raw.pieces) || raw.pieces < 1 || !isNonNeg(raw.saleTotal)
+      || raw.input !== undefined || raw.result !== undefined) {
+      errors.push(`${tag}: el registro de cobro no es válido.`);
+    }
+    return errors.length === before ? (raw as unknown as ProjectRecord) : null;
+  }
+  if (raw.kind !== undefined) errors.push(`${tag}: tipo de proyecto no válido.`);
 
   const input = raw.input;
   if (!isObj(input)) {
@@ -115,7 +124,7 @@ function checkProject(raw: unknown, index: number, errors: string[]): Project | 
     if (!isObj(result.effective)) errors.push(`${tag}: parámetros efectivos no válidos.`);
     if (typeof result.hasGramBreakdown !== 'boolean') errors.push(`${tag}: desglose de gramos no válido.`);
   }
-  return errors.length === before ? (raw as unknown as Project) : null;
+  return errors.length === before ? (raw as unknown as ProjectRecord) : null;
 }
 
 export type ParseResult = { ok: true; data: AppData } | { ok: false; errors: string[] };
@@ -154,7 +163,7 @@ export function parseAppData(raw: unknown): ParseResult {
       schemaVersion: migrated.schemaVersion as number,
       settings,
       filaments: filaments as Filament[],
-      projects: projects as Project[],
+      projects: projects as ProjectRecord[],
       preferences: { theme },
     },
   };

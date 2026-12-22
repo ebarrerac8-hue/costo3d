@@ -1,4 +1,4 @@
-import type { AppData, Filament, Preferences, Project, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectRecord, Settings } from '../models/types';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
 import { StorageError } from './migrations';
 import type { FormDraft, LoadResult, StorageRepository } from './StorageRepository';
@@ -80,9 +80,9 @@ export class LocalStorageRepository implements StorageRepository {
     return this.cache;
   }
 
-  private persist(): void {
+  private persist(data = this.data()): void {
     try {
-      this.store.setItem(DATA_KEY, JSON.stringify(this.data()));
+      this.store.setItem(DATA_KEY, JSON.stringify(data));
     } catch {
       throw new StorageError('No se pudo guardar en este navegador (¿sin espacio o en modo privado?). Exporta un respaldo.');
     }
@@ -112,12 +112,30 @@ export class LocalStorageRepository implements StorageRepository {
     this.persist();
   }
 
-  async upsertProject(project: Project): Promise<void> {
+  async upsertProject(project: ProjectRecord): Promise<void> {
     const d = this.data();
     const i = d.projects.findIndex((p) => p.id === project.id);
     if (i >= 0) d.projects[i] = project;
     else d.projects.push(project);
     this.persist();
+  }
+
+  async insertProjects(projects: ProjectRecord[]) {
+    const current = this.data();
+    const stored = new Map(current.projects.map((project) => [project.id, project]));
+    const records = projects.map((project) => {
+      const existing = stored.get(project.id);
+      if (existing) return existing;
+      stored.set(project.id, project);
+      return project;
+    });
+    const inserted = stored.size - current.projects.length;
+    if (inserted) {
+      const next = { ...current, projects: [...stored.values()] };
+      this.persist(next);
+      this.cache = next;
+    }
+    return { records, inserted };
   }
 
   async deleteProject(id: string): Promise<void> {

@@ -4,7 +4,7 @@ import { NumberField, SelectField, TextField, Toggle } from '../components/Field
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useApp } from '../context/AppContext';
-import type { Filament, Project, ProjectFormState } from '../models/types';
+import type { Filament, Project, ProjectFormState, ProjectRecord } from '../models/types';
 import { href, navigate } from '../router';
 import { formatGrams, formatMoney, formatPerGram } from '../utils/format';
 import { newId } from '../utils/id';
@@ -17,8 +17,8 @@ const ProjectImport = lazy(() => import('../components/ProjectImport'));
 const FLASH_NOTE = 'Utiliza el consumo total mostrado por Flash Studio, incluyendo modelo, soportes, torre de limpieza y purgas, cuando corresponda.';
 
 /** Perfil sugerido: el último que se usó en un proyecto o, si no hay, el primero. */
-function suggestedFilamentId(filaments: Filament[], projects: Project[]): string {
-  const last = [...projects].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+function suggestedFilamentId(filaments: Filament[], projects: ProjectRecord[]): string {
+  const last = projects.filter((project) => project.kind !== 'sale').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const used = last?.input.usages[0]?.filamentId;
   if (used && filaments.some((f) => f.id === used)) return used;
   return filaments[0]?.id ?? '';
@@ -53,7 +53,10 @@ export function CalculatorPage({ editId }: { editId?: string }) {
     setFormErrors([]);
     setDraftNotice(false);
     if (editId) {
-      const loaded = editing ? formFromProject(editing) : null;
+      const loaded = !editing ? null : editing.kind === 'sale'
+        ? { ...emptyForm(suggestedFilamentId(data.filaments, data.projects)), name: editing.name,
+          pieces: String(editing.pieces), notes: editing.notes ?? '', quoteNotes: editing.quoteNotes ?? '' }
+        : formFromProject(editing);
       setForm(loaded);
       setAdvOpen(loaded ? hasAdvancedValues(loaded) : false);
       return;
@@ -119,7 +122,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
   const submit = async (e: { preventDefault: () => void }) => {
     e.preventDefault();
     if (saving) return;
-    const parsed = parseProjectForm(form, data.filaments, data.settings, editing?.input.usages);
+    const parsed = parseProjectForm(form, data.filaments, data.settings, editing?.kind === 'sale' ? undefined : editing?.input.usages);
     setErrors(parsed.fieldErrors);
     setFormErrors(parsed.formErrors);
     if (!parsed.input || !parsed.result) {
@@ -152,7 +155,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
 
   const active = form.multicolor ? form.usages.slice(0, MAX_COLORS) : form.usages.slice(0, 1);
   const check = gramBreakdownCheck(form);
-  const previousUsages = editing?.input.usages ?? [];
+  const previousUsages = editing?.kind === 'sale' ? [] : editing?.input.usages ?? [];
   const optionsFor = (current: string) => {
     const opts = data.filaments.map((f) => ({ value: f.id, label: `${filamentLabel(f)} · ${f.type} · ${formatPerGram(costPerGram(f))}` }));
     const orphan = previousUsages.find((u) => u.filamentId === current && !data.filaments.some((f) => f.id === current));
@@ -165,7 +168,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
   return (
     <>
       <PageHeader
-        title={editing ? 'Editar proyecto' : 'Nuevo cálculo'}
+        title={editing?.kind === 'sale' ? 'Agregar cálculo' : editing ? 'Editar proyecto' : 'Nuevo cálculo'}
         subtitle={editing ? 'Al guardar se recalcula con tu configuración y los precios de filamento actuales.' : 'Escribe los datos que te muestra Flash Studio y guarda el cálculo.'}
       />
 
@@ -188,7 +191,7 @@ export function CalculatorPage({ editId }: { editId?: string }) {
         </div>
       )}
 
-      {!editId && <Suspense fallback={null}><ProjectImport filaments={data.filaments} settings={s} hasDraft={!isFormPristine(form)} onApply={(next) => {
+      {!editId && <Suspense fallback={null}><ProjectImport hasDraft={!isFormPristine(form)} onApply={(next) => {
         setForm(next);
         setAdvOpen(hasAdvancedValues(next));
         setErrors({});

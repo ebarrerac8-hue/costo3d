@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AppData, Filament, Preferences, Project, Settings } from '../models/types';
+import type { AppData, Filament, Preferences, ProjectRecord, Settings } from '../models/types';
 import { createBackup } from './backup';
 import { parseOperationsBackup, type OperationsBackup } from './operationsBackup';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
@@ -85,7 +85,7 @@ export class SupabaseRepository implements StorageRepository {
     checkError(error, 'guardar las preferencias');
   }
 
-  private async upsertRecord(table: RecordTable, record: Filament | Project): Promise<void> {
+  private async upsertRecord(table: RecordTable, record: Filament | ProjectRecord): Promise<void> {
     const { error } = await this.client.from(table).upsert(
       { user_id: this.userId, id: record.id, data: record },
       { onConflict: 'user_id,id' },
@@ -100,7 +100,20 @@ export class SupabaseRepository implements StorageRepository {
 
   upsertFilament(filament: Filament) { return this.upsertRecord('filaments', filament); }
   deleteFilament(id: string) { return this.deleteRecord('filaments', id); }
-  upsertProject(project: Project) { return this.upsertRecord('projects', project); }
+  upsertProject(project: ProjectRecord) { return this.upsertRecord('projects', project); }
+  async insertProjects(projects: ProjectRecord[]) {
+    const { data: inserted, error } = await this.client.from('projects').upsert(
+      projects.map((project) => ({ user_id: this.userId, id: project.id, data: project })),
+      { onConflict: 'user_id,id', ignoreDuplicates: true },
+    ).select('id');
+    checkError(error, 'importar los proyectos');
+
+    const { data: rows, error: readError } = await this.client.from('projects').select('data')
+      .eq('user_id', this.userId).in('id', projects.map((project) => project.id));
+    checkError(readError, 'consultar los proyectos importados');
+    return { records: (rows ?? []).map((row) => row.data as ProjectRecord), inserted: inserted?.length ?? 0 };
+  }
+
   deleteProject(id: string) { return this.deleteRecord('projects', id); }
 
   async exportBackup() {
