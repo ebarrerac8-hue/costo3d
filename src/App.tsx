@@ -32,7 +32,7 @@ export default function App({ diary, market, operations }: { diary?: DiaryReposi
   } else {
     let page;
     switch (route.name) {
-      case 'panel': page = <DashboardPage />; break;
+      case 'panel': page = <DashboardPage operations={operations} diary={diary} />; break;
       case 'nuevo': page = <CalculatorPage key={route.editId ?? 'nuevo'} editId={route.editId} operations={operations} />; break;
       case 'proyectos': page = <ProjectsPage key={route.status ?? 'todos'} initialStatus={route.status} showInventory={Boolean(operations)} />; break;
       case 'proyecto': page = <ProjectDetailPage key={route.id} id={route.id} operations={operations} />; break;
@@ -42,7 +42,10 @@ export default function App({ diary, market, operations }: { diary?: DiaryReposi
       case 'configuracion': page = <SettingsPage />; break;
       case 'respaldo': page = <BackupPage />; break;
       case 'diario':
-        page = diary ? <DiaryPage repo={diary} /> : <p>Abre Costo3D con Supabase para acceder al Diario.</p>;
+        page = diary ? <DiaryPage key="diario" repo={diary} /> : <p>Abre Costo3D con Supabase para acceder al Diario.</p>;
+        break;
+      case 'planificacion':
+        page = diary ? <DiaryPage key="planificacion" repo={diary} planning /> : <p>Abre Costo3D con Supabase para acceder a Planificación.</p>;
         break;
       case 'investigacion':
         page = market ? (

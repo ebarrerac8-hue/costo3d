@@ -3,6 +3,10 @@ import type { Filament, HistoricalSale, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
+import { realizedSales, recordedInvestment } from './businessFinance';
+import { planDetails, planTags } from '../features/diary/planning';
+import type { DiaryEntry } from '../features/diary/entries';
+import type { Lot } from '../features/operations/types';
 import { keychainSize } from './keychainPricing';
 import { costFormValues, priceWithCosts } from './projectPricing';
 import { quoteLines, filterAndSort, projectsCsv, profitAtSale, summarize } from './projects';
@@ -280,5 +284,37 @@ describe('proyectos: resumen, filtros y cotización', () => {
     expect(csv.startsWith('\uFEFFProyecto,Fecha,Estado')).toBe(true);
     expect(csv).toContain(`"'=Nombre, ""prueba""","2026-01-01","Cotización"`);
     expect(csv).toContain(',10.00,20.00,5.00,20.00,,\r\n');
+  });
+});
+
+
+describe('finanzas del panel', () => {
+  it('cuenta pagos de lotes y equipo comprado, sin duplicar el perfil de filamento', () => {
+    const equipment: DiaryEntry = {
+      id: 'equipo', date: '2026-12-01', title: 'Herramienta', category: 'avance',
+      description: 'Compra registrada', tags: planTags([], 'equipo', '75', '50'), links: [],
+    };
+    const lot: Lot = {
+      id: 'lote', kind: 'filamento', name: 'Bobina', initial_qty: 100, stock_qty: 10, created_at: '',
+      metadata: { price: 20, brand: '', material: '', color: '', supplier: '', acquiredOn: '', filamentId: filament.id },
+    };
+    const actual = { ...filament, actualSpoolCost: 20 };
+    const planned = { ...equipment, id: 'futuro', category: 'pendiente' as const };
+    expect(planDetails(equipment.tags)).toEqual({ type: 'equipo', budget: 75, paid: 50 });
+    expect(recordedInvestment(300, [actual], [lot], [equipment, planned]))
+      .toEqual({ total: 370, printer: 300, supplies: 20, equipment: 50, unpricedLots: 0 });
+    expect(recordedInvestment(300, [actual, { ...filament, id: 'sin-pago', costBasis: 'reposicion' }], [], [planned]).total).toBe(320);
+  });
+
+  it('usa cobros con costos y conserva el conteo pendiente en el resultado real', () => {
+    const parsed = parseProjectForm(valid(), [filament], settings);
+    const calculated = {
+      id: 'proyecto', name: 'Pieza', createdAt: '', updatedAt: '', saleTotal: 100,
+      input: parsed.input!, result: { ...parsed.result!, totalCost: 30, failureReserve: 2, maintenanceCost: 1,
+        effective: { ...parsed.result!.effective, commissionFixed: 2, commissionPct: 5 } },
+    };
+    expect(realizedSales([calculated, { ...calculated, saleTotal: undefined }, {
+      kind: 'sale', id: 'pendiente', name: 'Pendiente', createdAt: '', updatedAt: '', saleTotal: 50, pieces: 1,
+    }])).toEqual({ costed: 1, pending: 1, net: 66 });
   });
 });

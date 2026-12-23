@@ -4,15 +4,18 @@ import { Icon } from '../../components/Icon';
 import { PageHeader } from '../../components/PageHeader';
 import { useApp } from '../../context/AppContext';
 import { downloadTextFile } from '../../utils/download';
-import { formatDate } from '../../utils/format';
+import { formatDate, formatMoney } from '../../utils/format';
 import { newId } from '../../utils/id';
+import { isPlan, ordinaryPlanTags, PLAN_TYPES, planDetails, planTags } from './planning';
 import type { DiaryRepository } from './DiaryRepository';
 import {
   DIARY_CATEGORIES, formatDiaryExport, parseDiaryDraft, prepareDiaryImport, todayForDiary,
   type DiaryDraft, type DiaryEntry,
 } from './entries';
 
-const categories = Object.entries(DIARY_CATEGORIES);
+const diaryCategories = Object.entries(DIARY_CATEGORIES);
+const planningStates = [['pendiente', 'Pendiente'], ['avance', 'Completado']];
+const phase = (entry: DiaryEntry) => entry.category === 'avance' ? 'Completado' : 'Pendiente';
 const emptyDraft = (): DiaryDraft => ({
   date: todayForDiary(), title: '', category: 'avance', description: '', tags: [], links: [],
 });
@@ -22,7 +25,8 @@ const normalize = (value: string) => value.toLowerCase().normalize('NFD').replac
 
 type Editor = { id?: string; draft: DiaryDraft };
 
-export function DiaryPage({ repo }: { repo: DiaryRepository }) {
+export function DiaryPage({ repo, planning = false }: { repo: DiaryRepository; planning?: boolean }) {
+  const categories = planning ? planningStates : diaryCategories;
   const { notify } = useApp();
   const [entries, setEntries] = useState<DiaryEntry[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -33,6 +37,9 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
+  const [planType, setPlanType] = useState('');
+  const [editorPlanType, setEditorPlanType] = useState('equipo');
+  const [editorPlanPhase, setEditorPlanPhase] = useState('pendiente');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [importText, setImportText] = useState('');
@@ -55,8 +62,10 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
   }, [editor]);
 
   const query = normalize(search.trim());
-  const visible = (entries ?? [])
+  const scope = (entries ?? []).filter((entry) => isPlan(entry) === planning);
+  const visible = scope
     .filter((entry) => (!category || entry.category === category)
+      && (!planType || planType === planDetails(entry.tags).type)
       && (!from || entry.date >= from)
       && (!to || entry.date <= to)
       && (!query || normalize([entry.title, entry.description, ...entry.tags].join(' ')).includes(query)))
@@ -64,7 +73,9 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
 
   function openEditor(entry?: DiaryEntry) {
     setEditorError('');
-    setEditor({ id: entry?.id, draft: entry ?? emptyDraft() });
+    setEditorPlanType(entry ? planDetails(entry.tags).type : 'equipo');
+    setEditorPlanPhase(entry?.category === 'avance' ? 'avance' : 'pendiente');
+    setEditor({ id: entry?.id, draft: entry ?? { ...emptyDraft(), ...(planning ? { category: 'pendiente' } : {}) } });
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -75,9 +86,11 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
     setBusy(true);
     setEditorError('');
     try {
+      const tags = splitItems(value('tags'), ',');
       const draft = parseDiaryDraft({
         date: value('date'), title: value('title'), category: value('category'),
-        description: value('description'), tags: splitItems(value('tags'), ','),
+        description: value('description'),
+        tags: planning ? planTags(tags, value('plan-type'), value('budget'), value('category') === 'avance' ? value('paid') : '') : tags,
         links: splitItems(value('links'), '\n'),
       });
       const entry = { ...draft, id: editor.id ?? newId() };
@@ -114,7 +127,11 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
     setPreview(null);
     setBusy(true);
     try {
-      setPreview(await prepareDiaryImport(importText));
+      const imported = await prepareDiaryImport(importText);
+      if (planning && imported.some((entry) => !isPlan(entry))) {
+        throw new Error('Usa un JSON de Planificación o abre Diario para importar notas generales.');
+      }
+      setPreview(imported);
     } catch (error) {
       setImportError(errorMessage(error));
     } finally {
@@ -147,20 +164,20 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
   return (
     <>
       <PageHeader
-        title="Diario empresarial"
-        subtitle="Guarda decisiones, ideas y avances de tu negocio."
+        title={planning ? 'Planificación' : 'Diario empresarial'}
+        subtitle={planning ? 'Organiza compras pendientes y mejoras del negocio.' : 'Guarda decisiones, ideas y avances de tu negocio.'}
         actions={entries && (
           <>
-            {entries.length > 0 && (
+            {scope.length > 0 && (
               <button
                 type="button" className="btn secondary" disabled={busy}
-                onClick={() => downloadTextFile('costo3d-diario.json', formatDiaryExport(entries))}
+                onClick={() => downloadTextFile(planning ? 'costo3d-planificacion.json' : 'costo3d-diario.json', formatDiaryExport(scope))}
               >
-                <Icon name="download" />Exportar diario
+                <Icon name="download" />Exportar {planning ? 'planificación' : 'diario'}
               </button>
             )}
             <button type="button" className="btn primary" onClick={() => openEditor()} disabled={busy || Boolean(editor)}>
-              <Icon name="plus" />Nueva entrada
+              <Icon name="plus" />{planning ? 'Nuevo pendiente' : 'Nueva entrada'}
             </button>
           </>
         )}
@@ -180,20 +197,38 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
             <form className="card stack-sm" onSubmit={save}>
               <h2>{editor.id ? 'Editar entrada' : 'Nueva entrada'}</h2>
               <fieldset className="diary-editor stack-sm" disabled={busy}>
+                {planning && <label className="field">Tipo
+                  <select name="plan-type" value={editorPlanType} onChange={(event) => setEditorPlanType(event.target.value)}>
+                    {Object.entries(PLAN_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>}
                 <div className="grid-2">
                   <label className="field">Fecha<input type="date" name="date" defaultValue={editor.draft.date} required /></label>
                   <div className="field">
-                    <label htmlFor="diary-category">Categoría</label>
-                    <select id="diary-category" name="category" defaultValue={editor.draft.category}>
+                    <label htmlFor="diary-category">{planning ? 'Estado' : 'Categoría'}</label>
+                    <select id="diary-category" name="category" defaultValue={editor.draft.category}
+                      onChange={(event) => { if (planning) setEditorPlanPhase(event.target.value); }}>
                       {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </div>
                 </div>
                 <label className="field">Título<input ref={titleRef} name="title" defaultValue={editor.draft.title} maxLength={120} required /></label>
+                {planning && editorPlanType !== 'mejora' && <div className="grid-2">
+                  <label className="field">Presupuesto (Q)
+                    <input name="budget" type="number" min="0" step="0.01" defaultValue={planDetails(editor.draft.tags).budget} />
+                  </label>
+                  {editorPlanType === 'equipo' && editorPlanPhase === 'avance' && <label className="field">Monto pagado (Q)
+                    <input name="paid" type="number" min="0" step="0.01" defaultValue={planDetails(editor.draft.tags).paid} />
+                    <small className="field-hint">Se suma a la inversión registrada del panel.</small>
+                  </label>}
+                </div>}
+                {planning && (editorPlanType === 'filamento' || editorPlanType === 'insumos') && editorPlanPhase === 'avance' && (
+                  <p className="field-hint">Registrá el lote y el pago en Inventario para que se sumen al total invertido.</p>
+                )}
                 <label className="field">Descripción<textarea name="description" rows={5} maxLength={6000} defaultValue={editor.draft.description} required /></label>
                 <div className="grid-2">
                   <label className="field">Etiquetas
-                    <input name="tags" defaultValue={editor.draft.tags.join(', ')} placeholder="Separadas por comas" />
+                    <input name="tags" defaultValue={(planning ? ordinaryPlanTags(editor.draft.tags) : editor.draft.tags).join(', ')} placeholder="Separadas por comas" />
                   </label>
                   <label className="field">Enlaces
                     <textarea name="links" rows={2} defaultValue={editor.draft.links.join('\n')} placeholder="Un enlace por línea" />
@@ -209,10 +244,10 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
           )}
 
           <details className="card diary-import">
-            <summary>Importar entradas desde JSON</summary>
+            <summary>{planning ? 'Importar pendientes desde JSON' : 'Importar entradas desde JSON'}</summary>
             <form className="stack-sm" onSubmit={previewImport}>
               <label className="field">
-                Pega el JSON del Diario
+                {planning ? 'Pega el JSON de Planificación' : 'Pega el JSON del Diario'}
                 <textarea rows={5} value={importText} disabled={busy} onChange={(event) => {
                   setImportText(event.target.value); setPreview(null); setImportError('');
                 }} required />
@@ -244,19 +279,25 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
             )}
           </details>
 
-          {entries.length ? (
+          {scope.length ? (
             <>
               <div className="toolbar project-toolbar card">
                 <label className="field grow">Buscar entradas
                   <input type="search" placeholder="Título, descripción o etiqueta" value={search} onChange={(event) => setSearch(event.target.value)} />
                 </label>
                 <div className="field">
-                  <label htmlFor="diary-filter-category">Filtrar por categoría</label>
+                  <label htmlFor="diary-filter-category">{planning ? 'Filtrar por estado' : 'Filtrar por categoría'}</label>
                   <select id="diary-filter-category" value={category} onChange={(event) => setCategory(event.target.value)}>
                     <option value="">Todas</option>
                     {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </div>
+                {planning && <label className="field">Filtrar por tipo
+                  <select value={planType} onChange={(event) => setPlanType(event.target.value)}>
+                    <option value="">Todos</option>
+                    {Object.entries(PLAN_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>}
                 <label className="field">Desde
                   <input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
                 </label>
@@ -264,28 +305,32 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
                   <input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
                 </label>
               </div>
-              <p className="muted" role="status">{visible.length} de {entries.length} entradas</p>
+              <p className="muted" role="status">{visible.length} de {scope.length} entradas</p>
               {visible.length === 0 && <p className="card">Ninguna entrada coincide con estos filtros.</p>}
               <ul className="stack-sm">
-                {visible.map((entry) => (
-                  <li className="card stack-sm diary-entry" key={entry.id}>
+                {visible.map((entry) => {
+                  const details = planning ? planDetails(entry.tags) : undefined;
+                  const tags = planning ? ordinaryPlanTags(entry.tags) : entry.tags;
+                  return <li className="card stack-sm diary-entry" key={entry.id}>
                     <div className="section-head">
-                      <div><h2>{entry.title}</h2><small className="muted">{formatDate(entry.date + 'T12:00:00')} · {DIARY_CATEGORIES[entry.category]}</small></div>
+                      <div><h2>{entry.title}</h2><small className="muted">{formatDate(entry.date + 'T12:00:00')} · {details ? `${PLAN_TYPES[details.type]} · ${phase(entry)}` : DIARY_CATEGORIES[entry.category]}</small></div>
                       <div className="actions tight">
                         <button type="button" className="btn secondary small" disabled={busy || Boolean(editor)} onClick={() => openEditor(entry)}>Editar</button>
                         <button type="button" className="btn ghost-danger small" disabled={busy || Boolean(editor)} onClick={() => setToDelete(entry)}>Eliminar</button>
                       </div>
                     </div>
                     <p className="pre">{entry.description}</p>
-                    {entry.tags.length > 0 && <ul className="row-end diary-tags">{entry.tags.map((tag) => <li key={tag} className="badge">{tag}</li>)}</ul>}
+                    {details?.budget !== undefined && <small>Presupuesto {formatMoney(details.budget)}</small>}
+                    {details?.paid !== undefined && <small>Pagado {formatMoney(details.paid)}</small>}
+                    {tags.length > 0 && <ul className="row-end diary-tags">{tags.map((tag) => <li key={tag} className="badge">{tag}</li>)}</ul>}
                     {entry.links.length > 0 && <ul className="stack-sm">{entry.links.map((link) => (
                       <li key={link}><a href={link} target="_blank" rel="noreferrer">{link}</a></li>
                     ))}</ul>}
-                  </li>
-                ))}
+                  </li>;
+                })}
               </ul>
             </>
-          ) : <p className="card">Todavía no tienes entradas. Crea una o importa un JSON del Diario.</p>}
+          ) : <p className="card">{planning ? 'Todavía no tienes pendientes. Agrega una compra o una mejora.' : 'Todavía no tienes entradas. Crea una o importa un JSON del Diario.'}</p>}
         </div>
       )}
 
@@ -293,7 +338,7 @@ export function DiaryPage({ repo }: { repo: DiaryRepository }) {
         <ConfirmDialog title="¿Eliminar esta entrada?" confirmLabel="Eliminar" danger
           onCancel={() => setToDelete(null)} onConfirm={() => void confirmDelete()}
         >
-          <p>Se eliminará <strong>{toDelete.title}</strong> de tu Diario.</p>
+          <p>Se eliminará <strong>{toDelete.title}</strong>.</p>
         </ConfirmDialog>
       )}
     </>

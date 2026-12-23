@@ -4,7 +4,7 @@ import type { ThemePreference } from '../models/types';
 import { href, type Route } from '../router';
 import { Icon, type IconName } from './Icon';
 
-type Section = 'panel' | 'nuevo' | 'proyectos' | 'filamentos' | 'configuracion' | 'respaldo' | 'diario' | 'investigacion' | 'inventario' | 'produccion';
+type Section = 'panel' | 'nuevo' | 'proyectos' | 'filamentos' | 'configuracion' | 'respaldo' | 'diario' | 'planificacion' | 'investigacion' | 'inventario' | 'produccion';
 
 type NavItem = { section: Section; path: string; label: string; icon: IconName };
 
@@ -18,6 +18,7 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
       { section: 'proyectos', path: '/proyectos', label: 'Mis proyectos', icon: 'folder' },
       { section: 'filamentos', path: '/filamentos', label: 'Filamentos', icon: 'spool' },
       { section: 'diario', path: '/diario', label: 'Diario', icon: 'file' },
+      { section: 'planificacion', path: '/planificacion', label: 'Planificación', icon: 'clock' },
       { section: 'investigacion', path: '/investigacion', label: 'Investigación', icon: 'search' },
     ],
   },
@@ -49,6 +50,7 @@ function sectionOf(route: Route): Section | null {
     case 'configuracion': return 'configuracion';
     case 'respaldo': return 'respaldo';
     case 'diario': return 'diario';
+    case 'planificacion': return 'planificacion';
     case 'investigacion': return 'investigacion';
     case 'inventario': return 'inventario';
     case 'produccion': return 'produccion';
@@ -95,7 +97,7 @@ export function Shell({ route, showDiary, showMarket, showOperations, children }
             <section className="nav-group" key={id} aria-labelledby={id}>
               <h2 id={id}>{label}</h2>
               <ul>
-                {items.filter(({ section }) => (showDiary || section !== 'diario') && (showMarket || section !== 'investigacion')).map(({ section, path, label, icon }) => (
+                {items.filter(({ section }) => (showDiary || (section !== 'diario' && section !== 'planificacion')) && (showMarket || section !== 'investigacion')).map(({ section, path, label, icon }) => (
                   <li key={section}>
                     <a
                       href={href(path)}

@@ -1,4 +1,7 @@
 import { quoteLines } from '../utils/projects';
+import { BusinessFinance } from '../components/BusinessFinance';
+import type { DiaryRepository } from '../features/diary/DiaryRepository';
+import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
@@ -8,7 +11,7 @@ import { PROJECT_STATUSES, STATUS_LABELS } from '../models/types';
 import { href } from '../router';
 import { formatDate, formatGrams, formatHours, formatMoney } from '../utils/format';
 
-export function DashboardPage() {
+export function DashboardPage({ operations, diary }: { operations?: OperationsRepository; diary?: DiaryRepository }) {
   const { data, loadExample } = useApp();
   const recent = [...data.projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 5);
 
@@ -19,7 +22,8 @@ export function DashboardPage() {
         subtitle={`Resumen de tus proyectos con la ${data.settings.printerName}.`}
         actions={<a className="btn primary" href={href('/nuevo')}><Icon name="plus" />Nuevo cálculo</a>}
       />
-      <SummaryStrip projects={data.projects} />
+      <SummaryStrip projects={data.projects} showSoldProfit={false} />
+      <BusinessFinance operations={operations} diary={diary} />
 
       {recent.length === 0 ? (
         <div className="empty card">

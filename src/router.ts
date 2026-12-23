@@ -11,6 +11,7 @@ export type Route =
   | { name: 'configuracion' }
   | { name: 'respaldo' }
   | { name: 'diario' }
+  | { name: 'planificacion' }
   | { name: 'investigacion' }
   | { name: 'inventario'; filamentId?: string }
   | { name: 'produccion' }
@@ -34,6 +35,7 @@ export function parseRoute(hash: string): Route {
     case 'configuracion': return { name: 'configuracion' };
     case 'respaldo': return { name: 'respaldo' };
     case 'diario': return { name: 'diario' };
+    case 'planificacion': return { name: 'planificacion' };
     case 'investigacion': return { name: 'investigacion' };
     case 'inventario': return { name: 'inventario', filamentId: second };
     case 'produccion': return { name: 'produccion' };
