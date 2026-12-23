@@ -23,6 +23,6 @@ Este formato sirve para pegar varias entradas en **Diario → Importar entradas 
 - Categorías disponibles en el JSON: `decision`, `idea`, `estrategia`, `aprendizaje`, `politica`, `clientes`, `incidencia`, `avance`, `reunion`, `meta`, `investigacion`, `pendiente`.
 - `tags` y `links` son opcionales. Se admiten hasta 12 etiquetas y 8 enlaces HTTP o HTTPS por entrada.
 - `id` es opcional. Al importar un texto nuevo, el Diario asigna un identificador basado en su contenido. Al reimportar, conserva las entradas que ya tienen ese identificador.
-- El Diario valida el lote completo antes de mostrar la vista previa. Cada lote admite hasta 1 MB de JSON. Divide un archivo grande en varios lotes usando el mismo formato.
+- El Diario valida el JSON completo antes de mostrar la vista previa. Podés pegarlo o abrir el archivo y la app envía las entradas en partes cuando corresponde.
 
 Usa **Exportar diario** para descargar las entradas de tu cuenta.

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { JsonImportInput } from '../../components/JsonImportInput';
 import type { Project } from '../../models/types';
 import { formatDate, formatHours, formatNumber } from '../../utils/format';
 import { operationError } from './forms';
@@ -67,9 +68,7 @@ export function ProductionImportPanel({ lots, projects, runs, busy, onImport }: 
     <details className="card diary-import purchase-import">
       <summary>Importar impresiones por JSON</summary>
       <form className="stack-sm" onSubmit={review}>
-        <label className="field">JSON de producción
-          <textarea rows={6} spellCheck={false} value={source} disabled={blocked} onChange={(event) => changeSource(event.target.value)} required />
-        </label>
+        <JsonImportInput label="Pega el JSON de producción" value={source} onChange={changeSource} disabled={blocked} />
         <p className="field-hint">Usa el nombre del lote de Inventario. El consumo total de cada lote ya incluye el desperdicio.</p>
         <div className="actions tight">
           <button className="btn secondary" type="submit" disabled={blocked || !source.trim()}>Revisar JSON</button>

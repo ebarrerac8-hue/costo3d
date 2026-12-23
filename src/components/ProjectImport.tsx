@@ -1,3 +1,4 @@
+import { JsonImportInput } from './JsonImportInput';
 import { useRef, useState, type FormEvent } from 'react';
 import { useApp } from '../context/AppContext';
 import type { ProjectFormState } from '../models/types';
@@ -21,25 +22,6 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
     setPreview(null);
     setMessage('');
     setError('');
-  }
-
-  async function readFile(file: File) {
-    if (pending.current) return;
-    changeSource('');
-    if (file.size > 160_000) {
-      setError('El archivo JSON del proyecto es demasiado grande.');
-      return;
-    }
-    pending.current = true;
-    setBusy(true);
-    try {
-      changeSource(await file.text());
-    } catch {
-      setError('No se pudo leer el archivo JSON.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
   }
 
   function review(event: FormEvent<HTMLFormElement>) {
@@ -108,16 +90,7 @@ export default function ProjectImport({ hasDraft = false, onApply }: {
     <details className="card diary-import">
       <summary>{onApply ? 'Importar cálculo por JSON' : 'Importar proyectos y cobros por JSON'}</summary>
       <form className="stack-sm" onSubmit={review}>
-        <label className="field">Archivo JSON
-          <input type="file" accept=".json,application/json" disabled={busy} onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) void readFile(file);
-            event.target.value = '';
-          }} />
-        </label>
-        <label className="field">O pega el JSON del proyecto
-          <textarea rows={6} value={source} onChange={(event) => changeSource(event.target.value)} spellCheck={false} disabled={busy} required />
-        </label>
+        <JsonImportInput label="O pega el JSON del proyecto" value={source} onChange={changeSource} disabled={busy} />
         <p className="field-hint">Usa saleTotal para el total cobrado en quetzales. Conserva el id de cada venta si vuelves a cargar el archivo.</p>
         <div className="actions tight">
           <button type="submit" className="btn secondary" disabled={busy || !source.trim()}>Revisar JSON</button>

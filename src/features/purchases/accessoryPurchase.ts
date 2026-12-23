@@ -1,3 +1,4 @@
+import { parseImportJson } from '../../utils/jsonImport';
 import type { Lot } from '../operations/types';
 
 export type AccessoryLot = Omit<Lot, 'created_at'>;
@@ -26,11 +27,9 @@ function amount(value: unknown, label: string, integer = false): number {
 }
 
 export function parseAccessoryPurchase(source: string): AccessoryLot[] {
-  let parsed: unknown;
-  try { parsed = JSON.parse(source.replace(/^\uFEFF/, '')); }
-  catch { throw new Error('El JSON no es válido. Pega solo el contenido del archivo JSON.'); }
-  if (!Array.isArray(parsed) || !parsed.length || parsed.length > 200) {
-    throw new Error('El JSON debe ser un arreglo de 1 a 200 lotes de accesorios.');
+  const parsed = parseImportJson(source);
+  if (!Array.isArray(parsed) || !parsed.length) {
+    throw new Error('El JSON debe ser un arreglo con al menos un lote de accesorios.');
   }
   const ids = new Set<string>();
   return parsed.map((item, index): AccessoryLot => {

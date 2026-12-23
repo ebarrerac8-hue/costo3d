@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { JsonImportInput } from '../../components/JsonImportInput';
 import { costPerGram } from '../../calculations/calculator';
 import { useApp } from '../../context/AppContext';
 import { formatMoney, formatPerGram } from '../../utils/format';
@@ -75,11 +76,9 @@ export function FilamentPurchaseImport({ repo, onImported }: {
     <details className="card diary-import purchase-import">
       <summary>Importar compra de filamento por JSON</summary>
       <form className="stack-sm" onSubmit={review}>
-        <label className="field">Pega el JSON de la compra
-          <textarea value={source} onChange={(event) => {
-            setSource(event.target.value); setPreview(null); setError(''); setResult('');
-          }} rows={5} required disabled={busy} />
-        </label>
+        <JsonImportInput label="Pega el JSON de la compra" value={source} onChange={(value) => {
+          setSource(value); setPreview(null); setError(''); setResult('');
+        }} rows={5} disabled={busy} />
         <div><button className="btn secondary" type="submit" disabled={busy}>Revisar compra</button></div>
       </form>
       {error && <p role="alert" className="field-error diary-preview">{error}</p>}

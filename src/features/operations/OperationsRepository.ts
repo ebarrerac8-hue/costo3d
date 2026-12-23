@@ -1,3 +1,4 @@
+import { sendJsonBatches } from '../../utils/jsonImport';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProductionImportRow } from './productionImport';
 import type { Filament } from '../../models/types';
@@ -62,12 +63,15 @@ export class OperationsRepository {
     if (!lots.length || lots.some((lot) => lot.kind !== 'accesorio')) {
       throw new Error('Selecciona los accesorios que deseas importar.');
     }
-    const { data, error } = await this.client.from('inventory_lots')
-      .upsert(lots.map((lot) => ({ ...lot, user_id: this.userId })), {
-        onConflict: 'user_id,id', ignoreDuplicates: true,
-      }).select('id');
-    checkError(error, 'importar los accesorios');
-    const saved = data?.length ?? 0;
+    const results = await sendJsonBatches(lots, 200, async (batch) => {
+      const { data, error } = await this.client.from('inventory_lots')
+        .upsert(batch.map((lot) => ({ ...lot, user_id: this.userId })), {
+          onConflict: 'user_id,id', ignoreDuplicates: true,
+        }).select('id');
+      checkError(error, 'importar los accesorios');
+      return data?.length ?? 0;
+    });
+    const saved = results.reduce((total, count) => total + count, 0);
     return { saved, skipped: lots.length - saved };
   }
 
@@ -112,13 +116,18 @@ export class OperationsRepository {
   }
 
   async importProduction(rows: ProductionImportRow[]): Promise<{ saved: number; skipped: number }> {
-    const { data, error } = await this.client.rpc('import_costo3d_production', {
-      p_user_id: this.userId, p_rows: rows,
+    const results = await sendJsonBatches(rows, 20, async (batch) => {
+      const { data, error } = await this.client.rpc('import_costo3d_production', {
+        p_user_id: this.userId, p_rows: batch,
+      });
+      if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de Producción en Supabase.');
+      if (error?.code === '40P01' || error?.code === '40001') throw new Error('Hubo otro cambio en el inventario. Intenta guardar este mismo grupo otra vez.');
+      checkError(error, 'importar las impresiones');
+      return data as { saved: number; skipped: number };
     });
-    if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de Producción en Supabase.');
-    if (error?.code === '40P01' || error?.code === '40001') throw new Error('Hubo otro cambio en el inventario. Intenta guardar este mismo grupo otra vez.');
-    checkError(error, 'importar las impresiones');
-    return data as { saved: number; skipped: number };
+    return results.reduce((total, batch) => ({
+      saved: total.saved + batch.saved, skipped: total.skipped + batch.skipped,
+    }), { saved: 0, skipped: 0 });
   }
 
   async cancel(runId: string) {
@@ -129,12 +138,17 @@ export class OperationsRepository {
   async importFilamentPurchase(rows: Array<{ profile: Filament; lot: {
     id: string; name: string; stockQty: number; metadata: Lot['metadata'];
   } | null }>): Promise<{ profiles: number; lots: number }> {
-    const { data, error } = await this.client.rpc('import_costo3d_filaments', {
-      p_user_id: this.userId, p_rows: rows,
+    const results = await sendJsonBatches(rows, 60, async (batch) => {
+      const { data, error } = await this.client.rpc('import_costo3d_filaments', {
+        p_user_id: this.userId, p_rows: batch,
+      });
+      if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de filamentos en Supabase.');
+      checkError(error, 'importar las bobinas');
+      return data as { profiles: number; lots: number };
     });
-    if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de filamentos en Supabase.');
-    checkError(error, 'importar las bobinas');
-    return data as { profiles: number; lots: number };
+    return results.reduce((total, batch) => ({
+      profiles: total.profiles + batch.profiles, lots: total.lots + batch.lots,
+    }), { profiles: 0, lots: 0 });
   }
 }
 

@@ -1,3 +1,4 @@
+import { sendJsonBatches } from '../../utils/jsonImport';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseDiaryEntry, type DiaryEntry } from './entries';
 
@@ -46,9 +47,12 @@ export class DiaryRepository {
   }
 
   async import(entries: DiaryEntry[]): Promise<number> {
-    const { count, error } = await this.client.from('diary_entries')
-      .upsert(entries.map((entry) => this.row(entry)), { onConflict: 'user_id,id', ignoreDuplicates: true, count: 'exact' });
-    checkDiaryError(error, 'importar las entradas');
-    return count ?? 0;
+    const results = await sendJsonBatches(entries, 200, async (batch) => {
+      const { count, error } = await this.client.from('diary_entries')
+        .upsert(batch.map((entry) => this.row(entry)), { onConflict: 'user_id,id', ignoreDuplicates: true, count: 'exact' });
+      checkDiaryError(error, 'importar las entradas');
+      return count ?? 0;
+    });
+    return results.reduce((total, count) => total + count, 0);
   }
 }

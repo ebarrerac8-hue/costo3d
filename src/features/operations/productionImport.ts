@@ -1,4 +1,5 @@
 import type { Project } from '../../models/types';
+import { parseImportJson } from '../../utils/jsonImport';
 import { stableId } from '../../utils/id';
 import { productionResults, realAmount, today, validateUsage, type Lot, type MaterialUse, type RunInput } from './types';
 
@@ -49,12 +50,9 @@ function runDate(value: unknown): string {
 }
 
 export async function parseProductionImport(source: string, lots: Lot[], projects: Project[]): Promise<ProductionImportRow[]> {
-  if (source.length > 100_000) throw new Error('El JSON de producción es demasiado largo.');
-  let raw: unknown;
-  try { raw = JSON.parse(source); } catch { throw new Error('Pega un objeto JSON válido.'); }
-  const input = record(raw, 'la importación');
-  if (!Array.isArray(input.runs) || input.runs.length < 1 || input.runs.length > 20) {
-    throw new Error('Incluye de 1 a 20 impresiones en la lista runs.');
+  const input = record(parseImportJson(source), 'la importación');
+  if (!Array.isArray(input.runs) || input.runs.length < 1) {
+    throw new Error('Incluye al menos una impresión en la lista runs.');
   }
   const batch = normalize(text(input.batchId, 'el identificador del grupo (batchId)', 100));
   const keys = new Set<string>();

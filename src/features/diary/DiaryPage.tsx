@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { JsonImportInput } from '../../components/JsonImportInput';
 import { Icon } from '../../components/Icon';
 import { PageHeader } from '../../components/PageHeader';
 import { useApp } from '../../context/AppContext';
@@ -246,12 +247,10 @@ export function DiaryPage({ repo, planning = false }: { repo: DiaryRepository; p
           <details className="card diary-import">
             <summary>{planning ? 'Importar pendientes desde JSON' : 'Importar entradas desde JSON'}</summary>
             <form className="stack-sm" onSubmit={previewImport}>
-              <label className="field">
-                {planning ? 'Pega el JSON de Planificación' : 'Pega el JSON del Diario'}
-                <textarea rows={5} value={importText} disabled={busy} onChange={(event) => {
-                  setImportText(event.target.value); setPreview(null); setImportError('');
-                }} required />
-              </label>
+              <JsonImportInput label={planning ? 'Pega el JSON de Planificación' : 'Pega el JSON del Diario'}
+                rows={5} value={importText} disabled={busy} onChange={(value) => {
+                  setImportText(value); setPreview(null); setImportError('');
+                }} />
               {importError && <p className="field-error" role="alert">{importError}</p>}
               <div><button type="submit" className="btn secondary" disabled={busy}>Revisar JSON</button></div>
             </form>

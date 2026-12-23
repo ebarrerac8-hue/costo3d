@@ -27,7 +27,7 @@ Pega el JSON en **Trabajo → Investigación → Importar o exportar JSON** y pu
 }
 ```
 
-- Cada lote admite hasta 200 fichas y 1 MB. Si hay muchas fichas, **Exportar fichas** ofrece archivos separados con esos límites.
+- Podés pegar el JSON completo o abrir un archivo. La importación envía las fichas en partes cuando corresponde.
 - Escribe `name` para una ficha nueva. El resto se puede dejar fuera. Los campos de texto son `category`, `description`, `problem`, `audience`, `competitors`, `pricesFound`, `demand`, `license`, `projectId`, `notes` y `discardReason`.
 - Los estados son `idea`, `investigando`, `pendiente`, `evaluacion`, `pruebas`, `aprobado`, `comercializacion` y `descartado`. Incluye `discardReason` cuando uses `descartado`.
 - Prioridad `alta`, `media` o `baja`. Dificultad `pendiente`, `baja`, `media` o `alta`. Compatibilidad con tus principios `pendiente`, `compatible` o `incompatible`, en el campo `principles`.

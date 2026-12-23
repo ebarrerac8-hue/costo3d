@@ -1,5 +1,6 @@
 import { PROJECT_STATUSES, type Filament, type ProjectCostUpdate, type ProjectFormState, type ProjectRecord, type ProjectStatus, type Settings } from '../models/types';
 import { isKeychainDifficulty, KEYCHAIN_FIELDS } from './keychainPricing';
+import { parseImportJson } from './jsonImport';
 import { newId } from './id';
 import { readProjectMoney } from './projectPricing';
 import { emptyForm, filamentLabel, parseProjectForm, projectColorLimit } from './projectForm';
@@ -56,11 +57,7 @@ export function projectImportTemplate(filaments: Filament[], keychain = false): 
 }
 
 function readJson(source: string): Record<string, unknown> {
-  if (source.length > 40_000) throw new Error('El JSON del proyecto es demasiado largo.');
-  let raw: unknown;
-  try { raw = JSON.parse(source); } catch { throw new Error('Pega un objeto JSON válido.'); }
-
-  return object(raw, 'El JSON');
+  return object(parseImportJson(source), 'El JSON');
 }
 
 export function parseProjectImport(source: string, filaments: Filament[], settings: Settings) {
@@ -241,8 +238,8 @@ export function reviewProjectImport(
     throw new Error('Usa un JSON de Proyectos con module «projects» y version 1.');
   }
   verifyKeys(input, ['module', 'version', 'projects', 'mode'], 'la importación');
-  if (!Array.isArray(input.projects) || input.projects.length < 1 || input.projects.length > 50) {
-    throw new Error('Incluye entre 1 y 50 proyectos en el archivo.');
+  if (!Array.isArray(input.projects) || input.projects.length < 1) {
+    throw new Error('Incluye al menos un proyecto en el archivo.');
   }
   if (input.mode === 'complete-costs') return reviewCostUpdates(input.projects, existing, filaments, settings);
   if (input.mode !== undefined) throw new Error('El modo de importación no se reconoce.');

@@ -1,3 +1,4 @@
+import { JsonImportInput } from '../../components/JsonImportInput';
 import { useState, type FormEvent } from 'react';
 import { formatMoney } from '../../utils/format';
 import type { OperationsRepository } from '../operations/OperationsRepository';
@@ -26,17 +27,6 @@ export function AccessoryPurchaseImport({ repo, lots, onImported }: {
 
   function replaceSource(text: string) {
     setSource(text); setPreview(null); setError(''); setResult('');
-  }
-
-  async function readFile(file: File | undefined) {
-    if (!file) return;
-    setBusy(true);
-    setPreview(null); setError(''); setResult('');
-    try {
-      if (file.size > 1_000_000) throw new Error('El archivo debe pesar menos de 1 MB.');
-      replaceSource(await file.text());
-    } catch (problem) { setError(message(problem)); }
-    finally { setBusy(false); }
   }
 
   function review(event: FormEvent<HTMLFormElement>) {
@@ -83,14 +73,8 @@ export function AccessoryPurchaseImport({ repo, lots, onImported }: {
         </div>
         {showPrompt && <label className="field">Formato y prompt<textarea readOnly rows={8} value={accessoryPrompt} /></label>}
         {copyStatus && <p role="status" className="field-hint">{copyStatus}</p>}
-        <label className="field">Selecciona un archivo JSON (opcional)
-          <input type="file" accept=".json,application/json" disabled={busy}
-            onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; void readFile(file); }} />
-        </label>
         <form className="stack-sm" onSubmit={review}>
-          <label className="field">Pega el JSON de la compra
-            <textarea value={source} rows={6} required disabled={busy} onChange={(event) => replaceSource(event.target.value)} />
-          </label>
+          <JsonImportInput label="Pega el JSON de la compra" value={source} onChange={replaceSource} disabled={busy} />
           <div><button className="btn secondary" type="submit" disabled={busy}>Revisar compra</button></div>
         </form>
         {error && <p role="alert" className="field-error">{error}</p>}

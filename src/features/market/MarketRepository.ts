@@ -1,3 +1,5 @@
+import { stableId } from '../../utils/id';
+import { sendJsonBatches } from '../../utils/jsonImport';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { parseMarketDraft, type MarketIdea } from './ideas';
 import type { MarketImportRow } from './import';
@@ -50,16 +52,21 @@ export class MarketRepository {
   }
 
   async importIdeas(batchId: string, rows: MarketImportRow[], update: boolean): Promise<MarketImportReport> {
-    const { data, error } = await this.client.rpc('import_market_ideas', {
-      p_user_id: this.userId,
-      p_batch_id: batchId,
-      p_rows: rows.map(({ id, data, expectedUpdatedAt }) => ({ id, data, expected_updated_at: expectedUpdatedAt })),
-      p_update_existing: update,
+    const payload = rows.map(({ id, data, expectedUpdatedAt }) => ({ id, data, expected_updated_at: expectedUpdatedAt }));
+    const results = await sendJsonBatches(payload, 200, async (batch, index) => {
+      const id = index === 0 ? batchId : await stableId(`costo3d:investigacion:${batchId}:${index}`);
+      const { data, error } = await this.client.rpc('import_market_ideas', {
+        p_user_id: this.userId, p_batch_id: id, p_rows: batch, p_update_existing: update,
+      });
+      if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de Investigación en Supabase.');
+      if (error?.code === '40001') throw new Error('Una ficha cambió desde la vista previa. Pulsa Revisar JSON de nuevo.');
+      checkError(error, 'importar las fichas');
+      return data as MarketImportReport;
     });
-    if (error?.code === 'PGRST202') throw new Error('Falta ejecutar el SQL del importador de Investigación en Supabase.');
-    if (error?.code === '40001') throw new Error('Una ficha cambió desde la vista previa. Pulsa Revisar JSON de nuevo.');
-    checkError(error, 'importar las fichas');
-    return data as MarketImportReport;
+    return results.reduce((total, batch) => ({
+      ...total, inserted: total.inserted + batch.inserted,
+      updated: total.updated + batch.updated, skipped: total.skipped + batch.skipped,
+    }), { id: batchId, imported_at: results[0]?.imported_at ?? '', inserted: 0, updated: 0, skipped: 0 });
   }
 
   async history(): Promise<MarketImportReport[]> {

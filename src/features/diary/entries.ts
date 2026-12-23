@@ -1,3 +1,5 @@
+import { parseImportJson } from '../../utils/jsonImport';
+
 export const DIARY_CATEGORIES = {
   decision: 'Decisión',
   idea: 'Idea',
@@ -26,7 +28,6 @@ export interface DiaryDraft {
 
 export type DiaryEntry = DiaryDraft & { id: string };
 type ImportedEntry = DiaryDraft & { id?: string };
-const MAX_IMPORT_SIZE = 1_000_000;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -87,16 +88,7 @@ export function parseDiaryEntry(value: unknown): DiaryEntry {
 }
 
 export function parseDiaryImport(text: string): ImportedEntry[] {
-  if (new TextEncoder().encode(text).length > MAX_IMPORT_SIZE) {
-    throw new Error('El JSON supera el máximo de 1 MB.');
-  }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    throw new Error('El texto no es un JSON válido.');
-  }
-  const file = record(value);
+  const file = record(parseImportJson(text));
   if (file.module !== 'diario' || file.version !== 1 || !Array.isArray(file.entries)) {
     throw new Error('El JSON debe incluir module: "diario", version: 1 y la lista entries.');
   }

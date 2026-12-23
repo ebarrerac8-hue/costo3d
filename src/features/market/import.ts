@@ -1,3 +1,4 @@
+import { parseImportJson } from '../../utils/jsonImport';
 import { emptyMarketDraft, parseMarketDraft, type MarketDraft, type MarketIdea } from './ideas';
 
 export interface MarketImportRow {
@@ -30,14 +31,11 @@ async function importId(key: string): Promise<string> {
 }
 
 export async function prepareMarketImport(text: string, current: MarketIdea[]): Promise<MarketImportRow[]> {
-  if (new TextEncoder().encode(text).length > MAX_BYTES) throw new Error('El JSON supera el máximo de 1 MB.');
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('El contenido no es un JSON válido.'); }
-  const payload = record(raw);
+  const payload = record(parseImportJson(text));
   if (payload.module !== 'investigacion' || payload.version !== 1 || !Array.isArray(payload.ideas)) {
     throw new Error('Se necesita un JSON de Investigación con module: "investigacion", version: 1 y la lista ideas.');
   }
-  if (!payload.ideas.length || payload.ideas.length > MAX_ROWS) throw new Error('Pega entre 1 y 200 fichas por lote.');
+  if (!payload.ideas.length) throw new Error('Incluye al menos una ficha en la lista ideas.');
 
   const existingById = new Map(current.map((idea) => [idea.id, idea]));
   const existingByKey = new Map<string, MarketIdea[]>();

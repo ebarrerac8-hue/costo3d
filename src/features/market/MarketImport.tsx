@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { JsonImportInput } from '../../components/JsonImportInput';
 import { downloadTextFile } from '../../utils/download';
 import { formatDateTime, formatMoney } from '../../utils/format';
 import type { MarketImportReport, MarketRepository } from './MarketRepository';
@@ -20,6 +21,7 @@ export function MarketImport({ repo, ideas, disabled, onImport }: {
   const [working, setWorking] = useState(false);
   const [preview, setPreview] = useState<{ id: string; rows: MarketImportRow[] } | null>(null);
   const [update, setUpdate] = useState(false);
+  const [attemptedUpdate, setAttemptedUpdate] = useState<boolean | null>(null);
   const [report, setReport] = useState<MarketImportReport | null>(null);
   const [history, setHistory] = useState<MarketImportReport[] | null>(null);
   const [historyError, setHistoryError] = useState('');
@@ -33,6 +35,7 @@ export function MarketImport({ repo, ideas, disabled, onImport }: {
     setWorking(true);
     setError('');
     setUpdate(false);
+    setAttemptedUpdate(null);
     setPreview(null);
     setReport(null);
     try {
@@ -50,9 +53,11 @@ export function MarketImport({ repo, ideas, disabled, onImport }: {
     setWorking(true);
     setError('');
     try {
-      const result = await onImport(preview.id, preview.rows, update);
+      const updateExisting = attemptedUpdate ?? update;
+      setAttemptedUpdate(updateExisting);
+      const result = await onImport(preview.id, preview.rows, updateExisting);
       setReport(result);
-      setHistory((old) => old && [result, ...old.filter((entry) => entry.id !== result.id)].slice(0, 10));
+      if (history) void showHistory();
       setPreview(null);
       setText('');
     } catch (problem) {
@@ -79,14 +84,12 @@ export function MarketImport({ repo, ideas, disabled, onImport }: {
     <details className="card diary-import">
       <summary>Importar o exportar JSON</summary>
       <form className="stack-sm" onSubmit={prepare}>
-        <label className="field">Pega el JSON de Investigación
-          <textarea rows={5} required value={text} disabled={disabled || working} onChange={(event) => {
-            setText(event.target.value);
-            setPreview(null);
-            setError('');
-            setReport(null);
-          }} />
-        </label>
+        <JsonImportInput label="Pega el JSON de Investigación" value={text} disabled={disabled || working} onChange={(value) => {
+          setText(value);
+          setPreview(null);
+          setError('');
+          setReport(null);
+        }} rows={5} />
         <div className="actions">
           <button type="submit" className="btn secondary" disabled={disabled || working}>Revisar JSON</button>
           {exportFiles.map((file, index) => {
@@ -122,7 +125,7 @@ export function MarketImport({ repo, ideas, disabled, onImport }: {
           </ul>
           {duplicateCount > 0 && (
             <label className="market-import-update">
-              <input type="checkbox" checked={update} disabled={disabled || working} onChange={(event) => setUpdate(event.target.checked)} />
+              <input type="checkbox" checked={update} disabled={disabled || working || attemptedUpdate !== null} onChange={(event) => setUpdate(event.target.checked)} />
               Actualizar las fichas que ya existen
             </label>
           )}

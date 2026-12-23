@@ -1,3 +1,4 @@
+import { parseImportJson } from '../../utils/jsonImport';
 import { stableId } from '../../utils/id';
 import { FILAMENT_TYPES, type Filament, type FilamentType } from '../../models/types';
 
@@ -31,14 +32,11 @@ function readNumber(value: unknown, label: string, min: number): number {
 }
 
 export async function parsePurchase(text: string): Promise<PurchaseMaterial[]> {
-  if (new TextEncoder().encode(text).length > 200_000) throw new Error('El JSON supera los 200 KB.');
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('El contenido no es un JSON válido.'); }
-  const data = record(raw);
+  const data = record(parseImportJson(text));
   if (data.module !== 'compra_filamentos' || data.version !== 1 || !Array.isArray(data.materials)) {
     throw new Error('Se necesita el formato compra_filamentos, versión 1, con la lista materials.');
   }
-  if (data.materials.length < 1 || data.materials.length > 60) throw new Error('Incluye entre 1 y 60 bobinas por lote.');
+  if (data.materials.length < 1) throw new Error('Incluye al menos una bobina en la lista materials.');
   const purchaseId = readText(data.purchaseId, 'el identificador de la compra', 100);
   const keys = new Set<string>();
   const createdAt = new Date().toISOString();

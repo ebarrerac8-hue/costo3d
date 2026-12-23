@@ -1,3 +1,4 @@
+import { sendJsonBatches } from '../utils/jsonImport';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AppData, Filament, Preferences, ProjectCostUpdate, ProjectRecord, Settings } from '../models/types';
 import { createBackup } from './backup';
@@ -102,16 +103,22 @@ export class SupabaseRepository implements StorageRepository {
   deleteFilament(id: string) { return this.deleteRecord('filaments', id); }
   upsertProject(project: ProjectRecord) { return this.upsertRecord('projects', project); }
   async insertProjects(projects: ProjectRecord[]) {
-    const { data: inserted, error } = await this.client.from('projects').upsert(
-      projects.map((project) => ({ user_id: this.userId, id: project.id, data: project })),
-      { onConflict: 'user_id,id', ignoreDuplicates: true },
-    ).select('id');
-    checkError(error, 'importar los proyectos');
+    const results = await sendJsonBatches(projects, 30, async (batch) => {
+      const { data: inserted, error } = await this.client.from('projects').upsert(
+        batch.map((project) => ({ user_id: this.userId, id: project.id, data: project })),
+        { onConflict: 'user_id,id', ignoreDuplicates: true },
+      ).select('id');
+      checkError(error, 'importar los proyectos');
 
-    const { data: rows, error: readError } = await this.client.from('projects').select('data')
-      .eq('user_id', this.userId).in('id', projects.map((project) => project.id));
-    checkError(readError, 'consultar los proyectos importados');
-    return { records: (rows ?? []).map((row) => row.data as ProjectRecord), inserted: inserted?.length ?? 0 };
+      const { data: rows, error: readError } = await this.client.from('projects').select('data')
+        .eq('user_id', this.userId).in('id', batch.map((project) => project.id));
+      checkError(readError, 'consultar los proyectos importados');
+      return { records: (rows ?? []).map((row) => row.data as ProjectRecord), inserted: inserted?.length ?? 0 };
+    });
+    return {
+      records: results.flatMap((result) => result.records),
+      inserted: results.reduce((sum, result) => sum + result.inserted, 0),
+    };
   }
 
   async completeProjectCost({ sale, project }: ProjectCostUpdate) {

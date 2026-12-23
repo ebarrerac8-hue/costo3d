@@ -1,3 +1,4 @@
+import { parseImportJson } from '../utils/jsonImport';
 import type { AppData } from '../models/types';
 import { SCHEMA_VERSION } from './defaults';
 import { parseOperationsBackup, type OperationsBackup } from './operationsBackup';
@@ -24,7 +25,7 @@ export type BackupParseResult =
 export function parseBackup(text: string): BackupParseResult {
   let json: unknown;
   try {
-    json = JSON.parse(text);
+    json = parseImportJson(text);
   } catch {
     return { ok: false, errors: ['El archivo no es un JSON válido.'] };
   }

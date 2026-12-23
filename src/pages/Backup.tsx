@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { JsonImportInput } from '../components/JsonImportInput';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useApp } from '../context/AppContext';
@@ -12,7 +13,8 @@ type Pending = Extract<BackupParseResult, { ok: true }> & { fileName: string };
 
 export function BackupPage() {
   const { data, exportBackup, replaceAll, notify, loadExample } = useApp();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [source, setSource] = useState('');
+  const [fileName, setFileName] = useState('');
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState<Pending | null>(null);
 
@@ -40,25 +42,23 @@ export function BackupPage() {
     setRestoring(true);
     try {
       const ok = await replaceAll(pending.data, pending.operations);
-      if (ok) setPending(null);
+      if (ok) { setPending(null); setSource(''); setFileName(''); }
     } finally {
       restoreLock.current = false;
       setRestoring(false);
     }
   };
 
-  const onFile = async (file: File | undefined) => {
+  const review = () => {
     setErrors([]);
-    if (!file) return;
-    let text = '';
-    try { text = await file.text(); } catch { setErrors(['No se pudo leer el archivo.']); return; }
-    const result = parseBackup(text);
+    setPending(null);
+    const result = parseBackup(source);
     if (!result.ok) { setErrors(result.errors); return; }
     if (result.operations && !supabase) {
       setErrors(['Abre Costo3D con Supabase para restaurar este respaldo con inventario.']);
       return;
     }
-    setPending({ ...result, fileName: file.name });
+    setPending({ ...result, fileName: fileName || 'JSON pegado' });
   };
 
   return (
@@ -86,11 +86,15 @@ export function BackupPage() {
           <p>{supabase
             ? 'Revisa la vista previa para ver qué datos de Supabase se reemplazarán al confirmar.'
             : 'Elige un respaldo de Costo3D. Antes de reemplazar tus datos actuales, se te pedirá confirmación.'}</p>
-          <input
-            ref={fileRef} id="import-file" type="file" accept="application/json,.json" className="sr-only"
-            onChange={(e) => { void onFile(e.target.files?.[0]); e.target.value = ''; }}
-          />
-          <div className="actions"><button type="button" className="btn secondary" disabled={exporting || restoring} onClick={() => fileRef.current?.click()}><Icon name="upload" />Importar respaldo JSON</button></div>
+          <form className="stack-sm" onSubmit={(event) => { event.preventDefault(); review(); }}>
+            <JsonImportInput label="Pega el JSON del respaldo" value={source} rows={4}
+              disabled={exporting || restoring} onChange={(value, name) => {
+                setSource(value); setFileName(name ?? ''); setErrors([]); setPending(null);
+              }} />
+            <div className="actions"><button type="submit" className="btn secondary" disabled={exporting || restoring || !source.trim()}>
+              Revisar respaldo JSON
+            </button></div>
+          </form>
           {errors.length > 0 && (
             <div className="callout error" role="alert">
               <Icon name="alert" />
