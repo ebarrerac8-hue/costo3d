@@ -3,7 +3,7 @@ import type { Filament, HistoricalSale, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
-import { accumulatedProduction, initialInvestmentRecovery, realizedSales, recordedInvestment } from './businessFinance';
+import { accumulatedProduction, realizedSales, recordedInvestment } from './businessFinance';
 import { planDetails, planTags } from '../features/diary/planning';
 import type { DiaryEntry } from '../features/diary/entries';
 import type { Lot } from '../features/operations/types';
@@ -322,10 +322,7 @@ describe('finanzas del panel', () => {
     const gain = realizedSales([calculated, { ...calculated, saleTotal: undefined }, {
       kind: 'sale', id: 'pendiente', name: 'Pendiente', createdAt: '', updatedAt: '', saleTotal: 50, pieces: 1,
     }]);
-    expect(gain).toMatchObject({ costed: 1, pending: 1, net: 66, revenue: 100, cost: 27, commissions: 7, margin: 66 });
-    expect(initialInvestmentRecovery(200, gain)).toEqual({ covered: 70, remaining: 130, percentage: 35 });
-    expect(initialInvestmentRecovery(0, gain)).toBeNull();
-    expect(initialInvestmentRecovery(200, { ...gain, net: -10 })).toEqual({ covered: 0, remaining: 200, percentage: 0 });
+    expect(gain).toMatchObject({ costed: 1, pending: 1, net: 66, collected: 150, revenue: 100, cost: 27, commissions: 7, margin: 66 });
     expect(accumulatedProduction([
       calculated,
       { ...calculated, saleTotal: undefined, status: 'producido' },

@@ -5,7 +5,7 @@ import type { DiaryEntry } from '../features/diary/entries';
 import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import type { Lot } from '../features/operations/types';
 import { href } from '../router';
-import { accumulatedProduction, initialInvestmentRecovery, recordedInvestment, realizedSales } from '../utils/businessFinance';
+import { accumulatedProduction, recordedInvestment, realizedSales } from '../utils/businessFinance';
 import { formatMoney, formatPct } from '../utils/format';
 
 type Load<T> = { items: T[]; state: 'loading' | 'ready' | 'error' };
@@ -31,7 +31,8 @@ export function BusinessFinance({ operations, diary }: { operations?: Operations
   const investment = recordedInvestment(data.settings.printerInvestment, data.filaments, lots.items, plans.items);
   const gain = realizedSales(data.projects);
   const production = accumulatedProduction(data.projects);
-  const recovery = initialInvestmentRecovery(investment.printer, gain);
+  const supplyBalance = gain.collected - investment.supplies;
+  const supplyStatus = lots.state;
   const loading = lots.state === 'loading' || plans.state === 'loading';
   const partial = lots.state === 'error' || plans.state === 'error';
 
@@ -62,16 +63,20 @@ export function BusinessFinance({ operations, diary }: { operations?: Operations
       </p>
 
       <div className="stack-sm">
-        <div className="section-head">
-          <h3>Recuperación de la inversión inicial en la impresora</h3>
-          {recovery && <strong>{formatPct(recovery.percentage)}</strong>}
-        </div>
-        {recovery ? <>
-          <progress className="finance-progress" aria-label="Recuperación de la inversión inicial en la impresora"
-            max={100} value={Math.min(100, recovery.percentage)} />
-          <p>{formatMoney(recovery.covered)} de {formatMoney(investment.printer)} · Faltan {formatMoney(recovery.remaining)}</p>
-          <p className="field-hint">Se usa la ganancia más el desgaste de la impresora ya descontado en esos pedidos. El avance se estima con los costos guardados.</p>
-        </> : <p><a href={href('/configuracion')}>Registrá la inversión de la impresora en Configuración</a>.</p>}
+        <h3>Cobros frente a compras de material</h3>
+        {supplyStatus === 'loading' ? <p role="status">Cargando compras…</p> : <>
+          <dl className="mini-stats">
+            <div><dt>Filamento e insumos comprados</dt><dd>{formatMoney(investment.supplies)}</dd></div>
+            <div><dt>{supplyBalance < 0 ? 'Falta cubrir en compras' : 'Diferencia a favor'}</dt>
+              <dd>{formatMoney(Math.abs(supplyBalance))}</dd>
+            </div>
+          </dl>
+          <p className="field-hint">La diferencia usa {formatMoney(gain.collected)} de cobros acumulados menos las compras de material. El efectivo disponible también depende de otros pagos y retiros.
+            {supplyStatus === 'error'
+              ? ' No se pudo cargar Inventario. La diferencia es parcial.'
+              : investment.unpricedLots > 0 && ' La diferencia es parcial mientras haya lotes con pago pendiente.'}
+          </p>
+        </>}
       </div>
 
       <details className="market-form-section">

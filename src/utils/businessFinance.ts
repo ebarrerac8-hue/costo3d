@@ -35,14 +35,15 @@ function costWithoutReserves(result: CalcResult) {
 }
 
 export function realizedSales(projects: ProjectRecord[]) {
+  let collected = 0;
   let revenue = 0;
   let cost = 0;
   let commissions = 0;
-  let wear = 0;
   let costed = 0;
   let pending = 0;
   for (const project of projects) {
     if (project.saleTotal === undefined) continue;
+    collected += project.saleTotal;
     if (project.kind === 'sale') {
       pending++;
       continue;
@@ -51,11 +52,10 @@ export function realizedSales(projects: ProjectRecord[]) {
     revenue += project.saleTotal;
     cost += costWithoutReserves(result);
     commissions += result.effective.commissionFixed + project.saleTotal * result.effective.commissionPct / 100;
-    wear += result.wearCost;
     costed++;
   }
   const net = revenue - cost - commissions;
-  return { net, costed, pending, revenue, cost, commissions, wear, margin: revenue > 0 ? net / revenue * 100 : null };
+  return { net, costed, pending, collected, revenue, cost, commissions, margin: revenue > 0 ? net / revenue * 100 : null };
 }
 
 export function accumulatedProduction(projects: ProjectRecord[]) {
@@ -79,10 +79,4 @@ export function accumulatedProduction(projects: ProjectRecord[]) {
     count++;
   }
   return { cost, modeled, expenses, maintenance, failures, count };
-}
-
-export function initialInvestmentRecovery(printer: number, gain: ReturnType<typeof realizedSales>) {
-  if (printer <= 0) return null;
-  const covered = Math.max(0, gain.net + gain.wear);
-  return { covered, remaining: Math.max(0, printer - covered), percentage: 100 * covered / printer };
 }
