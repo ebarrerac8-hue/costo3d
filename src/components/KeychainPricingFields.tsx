@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import type { Lot } from '../features/operations/types';
 import type { KeychainPricingForm } from '../models/types';
-import { formatMoney, formatNumber } from '../utils/format';
-import { isKeychainDifficulty, keychainSize, KEYCHAIN_DIFFICULTY, KEYCHAIN_FIELDS, KEYCHAIN_SIZES } from '../utils/keychainPricing';
+import { formatMoney } from '../utils/format';
+import { isKeychainDifficulty, keychainSize, KEYCHAIN_DIFFICULTY, KEYCHAIN_FIELDS, KEYCHAIN_SIZES, KEYCHAIN_STANDARD_RELIEF_MM } from '../utils/keychainPricing';
 import { parseNumber } from '../utils/parse';
 import { NumberField, SelectField } from './Fields';
 
@@ -46,8 +46,8 @@ export function KeychainPricingFields({ form, errors, onChange, operations }: {
       <legend>Medidas y costo del llavero</legend>
       <p className="field-hint">Medí el cuerpo con la orejita impresa y sin la argolla. El largo es el lado mayor. Se usa el primer tamaño que cubre ambas medidas.</p>
       <dl className="mini-stats">
-        {KEYCHAIN_SIZES.map(({ label, length, width }) => <div key={label}>
-          <dt>{label}</dt><dd>Hasta {length} × {formatNumber(width, 1)} cm</dd>
+        {KEYCHAIN_SIZES.map(({ label, length, width, exclusive }) => <div key={label}>
+          <dt>{label}</dt><dd>{exclusive ? `Menos de ${length} cm de largo y de ${width} cm de ancho` : `Hasta ${length} × ${width} cm`}</dd>
         </div>)}
       </dl>
       <div className="grid-3">
@@ -62,6 +62,7 @@ export function KeychainPricingFields({ form, errors, onChange, operations }: {
           }))} error={errors['keychain.difficulty']} />
       </div>
       {size && <p className="field-hint">Tamaño del catálogo: <strong>{size.label}</strong>.</p>}
+      <p className="field-hint">Relieve estándar hasta {KEYCHAIN_STANDARD_RELIEF_MM} mm sobre la base. Si lo supera, cotizá el relieve aparte según los gramos y el tiempo de Flash Studio.</p>
       <p className="field-hint">Sencilla: diseño listo o cambio de nombre. Media: adaptación de formas o armado. Alta: diseño nuevo, retrato o relieve detallado. Si trabajaste más, ingresá el tiempo real en Diseño.</p>
       <div className="grid-2">
         <NumberField id="keychain-colorChanges" label="Cambios de color del pedido" value={form.colorChanges}

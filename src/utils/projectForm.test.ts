@@ -134,11 +134,16 @@ describe('cotización de llaveros', () => {
   });
 
   it('aplica ambos límites de tamaño y exige declarar el costo de los insumos', () => {
-    expect(keychainSize(5, 3.5)?.label).toBe('Pequeño');
-    expect(keychainSize(5, 3.6)?.label).toBe('Mediano');
-    expect(keychainSize(7, 5.1)?.label).toBe('Grande');
+    expect(keychainSize(6.5, 4)?.label).toBe('Pequeño');
+    expect(keychainSize(6.5, 5)?.label).toBe('Mediano');
+    expect(keychainSize(7, 4)?.label).toBe('Mediano');
+    expect(keychainSize(8, 6)?.label).toBe('Mediano');
+    expect(keychainSize(8, 6.1)?.label).toBe('Grande');
+    expect(keychainSize(8.5, 6)?.label).toBe('Grande');
+    expect(keychainSize(10, 7)?.label).toBe('Grande');
+    expect(keychainSize(10, 7.1)).toBeUndefined();
     const source = (keychain: object) => JSON.stringify({ ...payload, keychain });
-    expect(() => parseProjectImport(source({ ...payload.keychain, lengthCm: 9.1 }), [filament], settings)).toThrow('El máximo del catálogo');
+    expect(() => parseProjectImport(source({ ...payload.keychain, lengthCm: 10.1 }), [filament], settings)).toThrow('El máximo del catálogo');
     expect(() => parseProjectImport(source({ ...payload.keychain, stickerUnitCost: undefined }), [filament], settings)).toThrow('Sticker por pieza');
     expect(() => parseProjectImport(source({ ...payload.keychain, colorChanges: 0 }), [filament], settings)).toThrow('Con cero cambios');
   });
