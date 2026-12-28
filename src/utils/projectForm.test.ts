@@ -3,7 +3,7 @@ import type { Filament, HistoricalSale, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
-import { realizedSales, recordedInvestment } from './businessFinance';
+import { accumulatedProduction, initialInvestmentRecovery, realizedSales, recordedInvestment } from './businessFinance';
 import { planDetails, planTags } from '../features/diary/planning';
 import type { DiaryEntry } from '../features/diary/entries';
 import type { Lot } from '../features/operations/types';
@@ -308,6 +308,7 @@ describe('finanzas del panel', () => {
     expect(planDetails(equipment.tags)).toEqual({ type: 'equipo', budget: 75, paid: 50 });
     expect(recordedInvestment(300, [actual], [lot], [equipment, planned]))
       .toEqual({ total: 370, printer: 300, supplies: 20, equipment: 50, unpricedLots: 0 });
+    expect(recordedInvestment(0, [], [{ ...lot, metadata: { ...lot.metadata, price: null } }, { ...lot, id: 'gratis', metadata: { ...lot.metadata, price: 0 } }], []).unpricedLots).toBe(1);
     expect(recordedInvestment(300, [actual, { ...filament, id: 'sin-pago', costBasis: 'reposicion' }], [], [planned]).total).toBe(320);
   });
 
@@ -315,11 +316,20 @@ describe('finanzas del panel', () => {
     const parsed = parseProjectForm(valid(), [filament], settings);
     const calculated = {
       id: 'proyecto', name: 'Pieza', createdAt: '', updatedAt: '', saleTotal: 100,
-      input: parsed.input!, result: { ...parsed.result!, totalCost: 30, failureReserve: 2, maintenanceCost: 1,
+      input: parsed.input!, result: { ...parsed.result!, totalCost: 30, failureReserve: 2, maintenanceCost: 1, wearCost: 4,
         effective: { ...parsed.result!.effective, commissionFixed: 2, commissionPct: 5 } },
     };
-    expect(realizedSales([calculated, { ...calculated, saleTotal: undefined }, {
+    const gain = realizedSales([calculated, { ...calculated, saleTotal: undefined }, {
       kind: 'sale', id: 'pendiente', name: 'Pendiente', createdAt: '', updatedAt: '', saleTotal: 50, pieces: 1,
-    }])).toEqual({ costed: 1, pending: 1, net: 66 });
+    }]);
+    expect(gain).toMatchObject({ costed: 1, pending: 1, net: 66, revenue: 100, cost: 27, commissions: 7, margin: 66 });
+    expect(initialInvestmentRecovery(200, gain)).toEqual({ covered: 70, remaining: 130, percentage: 35 });
+    expect(initialInvestmentRecovery(0, gain)).toBeNull();
+    expect(initialInvestmentRecovery(200, { ...gain, net: -10 })).toEqual({ covered: 0, remaining: 200, percentage: 0 });
+    expect(accumulatedProduction([
+      calculated,
+      { ...calculated, saleTotal: undefined, status: 'producido' },
+      { ...calculated, saleTotal: undefined, status: 'cotizacion' },
+    ])).toMatchObject({ count: 2, cost: 54, maintenance: 2, failures: 4 });
   });
 });

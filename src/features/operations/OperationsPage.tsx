@@ -17,7 +17,9 @@ type Snapshot = Awaited<ReturnType<OperationsRepository['load']>>;
 type Editor = { mode: 'lot'; lot?: Lot } | { mode: 'adjust'; lot: Lot } | { mode: 'run' };
 const movementLabels = { ajuste: 'Ajuste', produccion: 'Consumo de producción', reversion: 'Impresión anulada' };
 
-export default function OperationsPage({ repo, section, filamentId }: { repo: OperationsRepository; section: OperationsSection; filamentId?: string }) {
+export default function OperationsPage({ repo, section, filamentId, pendingPayments }: {
+  repo: OperationsRepository; section: OperationsSection; filamentId?: string; pendingPayments?: boolean;
+}) {
   const inventory = section === 'inventario';
   const { data, notify } = useApp();
   const profile = data.filaments.find((item) => item.id === filamentId);
@@ -28,7 +30,7 @@ export default function OperationsPage({ repo, section, filamentId }: { repo: Op
   const [toCancel, setToCancel] = useState<ProductionRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(pendingPayments ? 'pago-pendiente' : '');
   const [lotToLink, setLotToLink] = useState<string | null>(null);
   const [linkError, setLinkError] = useState('');
 
@@ -81,7 +83,7 @@ export default function OperationsPage({ repo, section, filamentId }: { repo: Op
   }
 
   const nameQuery = query.trim().toLowerCase();
-  const lots = snapshot?.lots.filter((lot) => (!profile || lot.metadata.filamentId === profile.id) && (!filter || lot.kind === filter)
+  const lots = snapshot?.lots.filter((lot) => (!profile || lot.metadata.filamentId === profile.id) && (filter === 'pago-pendiente' ? lot.metadata.price == null : !filter || lot.kind === filter)
     && [lot.name, lot.metadata.brand, lot.metadata.material, lot.metadata.color].join(' ').toLowerCase().includes(nameQuery)) ?? [];
   const runs = snapshot?.runs.filter((run) => (filter === 'anulada' ? run.canceled_at !== null : !filter || (!run.canceled_at && run.result === filter))
     && run.name.toLowerCase().includes(nameQuery)) ?? [];
@@ -162,10 +164,10 @@ export default function OperationsPage({ repo, section, filamentId }: { repo: Op
                   <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} />
                 </label>
                 <div className="field">
-                  <label htmlFor="operations-filter">{inventory ? 'Tipo' : 'Resultado'}</label>
+                  <label htmlFor="operations-filter">{inventory ? 'Filtrar lotes' : 'Resultado'}</label>
                   <select id="operations-filter" value={filter} onChange={(event) => setFilter(event.target.value)}>
                     <option value="">Todos</option>
-                    {Object.entries(inventory ? lotKinds : { ...productionResults, anulada: 'Anulada' })
+                    {Object.entries(inventory ? { ...lotKinds, 'pago-pendiente': 'Pago pendiente' } : { ...productionResults, anulada: 'Anulada' })
                       .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                   </select>
                 </div>

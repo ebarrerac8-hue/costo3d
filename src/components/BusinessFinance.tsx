@@ -4,8 +4,9 @@ import type { DiaryRepository } from '../features/diary/DiaryRepository';
 import type { DiaryEntry } from '../features/diary/entries';
 import type { OperationsRepository } from '../features/operations/OperationsRepository';
 import type { Lot } from '../features/operations/types';
-import { recordedInvestment, realizedSales } from '../utils/businessFinance';
-import { formatMoney } from '../utils/format';
+import { href } from '../router';
+import { accumulatedProduction, initialInvestmentRecovery, recordedInvestment, realizedSales } from '../utils/businessFinance';
+import { formatMoney, formatPct } from '../utils/format';
 
 type Load<T> = { items: T[]; state: 'loading' | 'ready' | 'error' };
 
@@ -29,6 +30,8 @@ export function BusinessFinance({ operations, diary }: { operations?: Operations
 
   const investment = recordedInvestment(data.settings.printerInvestment, data.filaments, lots.items, plans.items);
   const gain = realizedSales(data.projects);
+  const production = accumulatedProduction(data.projects);
+  const recovery = initialInvestmentRecovery(investment.printer, gain);
   const loading = lots.state === 'loading' || plans.state === 'loading';
   const partial = lots.state === 'error' || plans.state === 'error';
 
@@ -44,15 +47,50 @@ export function BusinessFinance({ operations, diary }: { operations?: Operations
           <dt>Ganancia real según registros</dt>
           <dd>{gain.costed ? formatMoney(gain.net) : gain.pending ? 'Costos pendientes' : 'Sin cobros'}</dd>
         </div>
+        <div>
+          <dt>Costo acumulado de producción</dt>
+          <dd>{production.count ? formatMoney(production.cost) : 'Sin costos registrados'}</dd>
+        </div>
+        <div>
+          <dt>Margen sobre cobros con costo</dt>
+          <dd>{gain.margin === null ? 'Sin base de cálculo' : formatPct(gain.margin)}</dd>
+        </div>
       </dl>
-      {!loading && <p className="field-hint">
-        Inversión en impresora {formatMoney(investment.printer)}, insumos y filamentos {formatMoney(investment.supplies)}, equipo comprado {formatMoney(investment.equipment)}.
-        {partial && ' El total es parcial. Falló la carga de Inventario o Planificación.'}
-        {investment.unpricedLots > 0 && ` Lotes con pago pendiente de registrar: ${investment.unpricedLots}.`}
-      </p>}
-      <p className="field-hint">La ganancia resta los costos guardados y las comisiones a los cobros con costo. Incluye estimaciones de los proyectos. La reserva estimada para fallos y mantenimiento queda fuera del cálculo.
-        {gain.pending > 0 && ` Cobros pendientes de costo: ${gain.pending}.`}
+      <p className="field-hint">
+        Ganancia = {formatMoney(gain.revenue)} de cobros con costo − {formatMoney(gain.cost)} de costo de esos pedidos − {formatMoney(gain.commissions)} de comisiones.
+        {gain.pending > 0 && ` Cobros pendientes de costear: ${gain.pending}.`}
       </p>
+
+      <div className="stack-sm">
+        <div className="section-head">
+          <h3>Recuperación de la inversión inicial en la impresora</h3>
+          {recovery && <strong>{formatPct(recovery.percentage)}</strong>}
+        </div>
+        {recovery ? <>
+          <progress className="finance-progress" aria-label="Recuperación de la inversión inicial en la impresora"
+            max={100} value={Math.min(100, recovery.percentage)} />
+          <p>{formatMoney(recovery.covered)} de {formatMoney(investment.printer)} · Faltan {formatMoney(recovery.remaining)}</p>
+          <p className="field-hint">Se usa la ganancia más el desgaste de la impresora ya descontado en esos pedidos. El avance se estima con los costos guardados.</p>
+        </> : <p><a href={href('/configuracion')}>Registrá la inversión de la impresora en Configuración</a>.</p>}
+      </div>
+
+      <details className="market-form-section">
+        <summary>Ver desglose de costos y reservas</summary>
+        <dl className="mini-stats">
+          <div><dt>Costeo calculado</dt><dd>{formatMoney(production.modeled)}</dd></div>
+          <div><dt>Empaque, entrega y otros registrados</dt><dd>{formatMoney(production.expenses)}</dd></div>
+          <div><dt>Reserva para mantenimiento</dt><dd>{formatMoney(production.maintenance)}</dd></div>
+          <div><dt>Reserva para fallos</dt><dd>{formatMoney(production.failures)}</dd></div>
+        </dl>
+        <p className="field-hint">El costo de producción incluye proyectos cobrados, producidos o entregados con cálculo guardado. Filamento, luz, mano de obra y desgaste usan los valores guardados del proyecto. Los gastos ingresados también pueden ser estimaciones. Las reservas se muestran aparte.</p>
+        {!loading && <p className="field-hint">
+          Inversión en impresora {formatMoney(investment.printer)}, insumos y filamentos {formatMoney(investment.supplies)}, equipo comprado {formatMoney(investment.equipment)}.
+          {partial && ' El total es parcial. Falló la carga de Inventario o Planificación.'}
+        </p>}
+      </details>
+      {investment.unpricedLots > 0 && <p>
+        <a href={href('/inventario?pagos=pendientes')}>Revisar {investment.unpricedLots} {investment.unpricedLots === 1 ? 'lote con pago pendiente' : 'lotes con pago pendiente'}</a>.
+      </p>}
     </section>
   );
 }

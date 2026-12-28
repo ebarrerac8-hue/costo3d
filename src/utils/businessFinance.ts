@@ -1,33 +1,24 @@
 import type { DiaryEntry } from '../features/diary/entries';
 import { isPlan, planDetails } from '../features/diary/planning';
 import type { Lot } from '../features/operations/types';
-import type { Filament, ProjectRecord } from '../models/types';
-import { profitAtSale } from './projects';
+import type { CalcResult, Filament, ProjectRecord } from '../models/types';
 
 export function recordedInvestment(printer: number, filaments: Filament[], lots: Lot[], plans: DiaryEntry[]) {
-  const filamentLots = new Map<string, { priced: boolean; unknown: number }>();
+  const pricedProfiles = new Set<string>();
   let supplies = 0;
-  let unpricedLots = 0;
+  const pendingLots = lots.filter((lot) => lot.metadata.price == null);
   for (const lot of lots) {
     const price = lot.metadata.price;
     if (price != null) supplies += price;
-    else unpricedLots++;
-    if (lot.kind !== 'filamento' || !lot.metadata.filamentId) continue;
-    const history = filamentLots.get(lot.metadata.filamentId) ?? { priced: false, unknown: 0 };
-    filamentLots.set(lot.metadata.filamentId, {
-      priced: history.priced || price != null,
-      unknown: history.unknown + Number(price == null),
-    });
+    if (lot.kind === 'filamento' && lot.metadata.filamentId && price != null) pricedProfiles.add(lot.metadata.filamentId);
   }
   for (const filament of filaments) {
-    const history = filamentLots.get(filament.id);
-    if (history?.priced) continue;
+    if (pricedProfiles.has(filament.id)) continue;
     const paid = filament.actualSpoolCost
       ?? (filament.actualSpoolCost === undefined && filament.costBasis === 'pagado'
         ? filament.spoolPrice + filament.shippingAndTaxes : undefined);
     if (paid === undefined) continue;
     supplies += paid;
-    if (history?.unknown) unpricedLots--;
   }
   let equipment = 0;
   for (const entry of plans) {
@@ -36,11 +27,18 @@ export function recordedInvestment(printer: number, filaments: Filament[], lots:
     if (type === 'equipo' && paid !== undefined) equipment += paid;
   }
 
-  return { total: printer + supplies + equipment, printer, supplies, equipment, unpricedLots };
+  return { total: printer + supplies + equipment, printer, supplies, equipment, unpricedLots: pendingLots.length };
+}
+
+function costWithoutReserves(result: CalcResult) {
+  return result.totalCost - result.failureReserve - result.maintenanceCost;
 }
 
 export function realizedSales(projects: ProjectRecord[]) {
-  let net = 0;
+  let revenue = 0;
+  let cost = 0;
+  let commissions = 0;
+  let wear = 0;
   let costed = 0;
   let pending = 0;
   for (const project of projects) {
@@ -49,9 +47,42 @@ export function realizedSales(projects: ProjectRecord[]) {
       pending++;
       continue;
     }
-    // Las reservas proyectadas de fallos y mantenimiento no son pagos realizados.
-    net += (profitAtSale(project) ?? 0) + project.result.failureReserve + project.result.maintenanceCost;
+    const { result } = project;
+    revenue += project.saleTotal;
+    cost += costWithoutReserves(result);
+    commissions += result.effective.commissionFixed + project.saleTotal * result.effective.commissionPct / 100;
+    wear += result.wearCost;
     costed++;
   }
-  return { net, costed, pending };
+  const net = revenue - cost - commissions;
+  return { net, costed, pending, revenue, cost, commissions, wear, margin: revenue > 0 ? net / revenue * 100 : null };
+}
+
+export function accumulatedProduction(projects: ProjectRecord[]) {
+  let cost = 0;
+  let modeled = 0;
+  let expenses = 0;
+  let maintenance = 0;
+  let failures = 0;
+  let count = 0;
+  for (const project of projects) {
+    if (project.kind === 'sale'
+      || (project.saleTotal === undefined && project.status !== 'producido' && project.status !== 'entregado')) continue;
+    const { result } = project;
+    const entered = result.packagingCost + result.deliveryCost + result.otherCosts;
+    const projectCost = costWithoutReserves(result);
+    cost += projectCost;
+    modeled += projectCost - entered;
+    expenses += entered;
+    maintenance += result.maintenanceCost;
+    failures += result.failureReserve;
+    count++;
+  }
+  return { cost, modeled, expenses, maintenance, failures, count };
+}
+
+export function initialInvestmentRecovery(printer: number, gain: ReturnType<typeof realizedSales>) {
+  if (printer <= 0) return null;
+  const covered = Math.max(0, gain.net + gain.wear);
+  return { covered, remaining: Math.max(0, printer - covered), percentage: 100 * covered / printer };
 }

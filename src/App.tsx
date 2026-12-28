@@ -58,8 +58,9 @@ export default function App({ diary, market, operations }: { diary?: DiaryReposi
       case 'produccion':
         page = operations ? (
           <Suspense fallback={<p role="status">Cargando registros…</p>}>
-            <OperationsPage key={route.name === 'inventario' ? route.filamentId ?? route.name : route.name} repo={operations} section={route.name}
-              filamentId={route.name === 'inventario' ? route.filamentId : undefined} />
+            <OperationsPage key={route.name === 'inventario' ? `inventario:${route.filamentId ?? ''}:${Boolean(route.pendingPayments)}` : route.name} repo={operations} section={route.name}
+              filamentId={route.name === 'inventario' ? route.filamentId : undefined}
+              pendingPayments={route.name === 'inventario' && route.pendingPayments} />
           </Suspense>
         ) : <p>Abre Costo3D con Supabase para acceder a Inventario y Producción.</p>;
         break;

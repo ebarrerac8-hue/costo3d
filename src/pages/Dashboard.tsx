@@ -22,7 +22,7 @@ export function DashboardPage({ operations, diary }: { operations?: OperationsRe
         subtitle={`Resumen de tus proyectos con la ${data.settings.printerName}.`}
         actions={<a className="btn primary" href={href('/nuevo')}><Icon name="plus" />Nuevo cálculo</a>}
       />
-      <SummaryStrip projects={data.projects} showSoldProfit={false} />
+      <SummaryStrip projects={data.projects} dashboard />
       <BusinessFinance operations={operations} diary={diary} />
 
       {recent.length === 0 ? (

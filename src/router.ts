@@ -13,13 +13,13 @@ export type Route =
   | { name: 'diario' }
   | { name: 'planificacion' }
   | { name: 'investigacion' }
-  | { name: 'inventario'; filamentId?: string }
+  | { name: 'inventario'; filamentId?: string; pendingPayments?: boolean }
   | { name: 'produccion' }
   | { name: 'imprimir'; id: string; kind: 'cotizacion' | 'interno' }
   | { name: 'noEncontrada' };
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#/, '');
+  const [path, query] = hash.replace(/^#/, '').split('?');
   const [first, second, third] = path.split('/').filter(Boolean).map((s) => decodeURIComponent(s));
   switch (first) {
     case undefined:
@@ -37,7 +37,8 @@ export function parseRoute(hash: string): Route {
     case 'diario': return { name: 'diario' };
     case 'planificacion': return { name: 'planificacion' };
     case 'investigacion': return { name: 'investigacion' };
-    case 'inventario': return { name: 'inventario', filamentId: second };
+    case 'inventario': return new URLSearchParams(query).get('pagos') === 'pendientes'
+      ? { name: 'inventario', filamentId: second, pendingPayments: true } : { name: 'inventario', filamentId: second };
     case 'produccion': return { name: 'produccion' };
     case 'imprimir':
       return second && (third === 'cotizacion' || third === 'interno')

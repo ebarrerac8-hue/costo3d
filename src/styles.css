@@ -337,3 +337,5 @@ details.advanced > summary .muted { font-weight: 400; font-size: .9rem; }
   .avoid-break, .breakdown tr, .doc-summary div { break-inside: avoid; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.finance-progress { width: 100%; accent-color: var(--accent); }
