@@ -1,10 +1,13 @@
 import type { KeychainPricing, KeychainPricingForm, ProjectInput } from '../models/types';
 import { formatNumber } from './format';
 
+export const KEYCHAIN_MAX_SIZE = { label: 'Grande', length: 10, width: 7, exclusive: false } as const;
+export const KEYCHAIN_STANDARD_RELIEF_MM = 2;
+
 export const KEYCHAIN_SIZES = [
-  { label: 'Pequeño', length: 5, width: 3.5 },
-  { label: 'Mediano', length: 7, width: 5 },
-  { label: 'Grande', length: 9, width: 6 },
+  { label: 'Pequeño', length: 7, width: 5, exclusive: true },
+  { label: 'Mediano', length: 8, width: 6, exclusive: false },
+  KEYCHAIN_MAX_SIZE,
 ] as const;
 
 export const KEYCHAIN_DIFFICULTY = {
@@ -33,7 +36,9 @@ export function emptyKeychainForm(): KeychainPricingForm {
 }
 
 export function keychainSize(lengthCm: number, widthCm: number) {
-  return KEYCHAIN_SIZES.find(({ length, width }) => lengthCm <= length && widthCm <= width);
+  return KEYCHAIN_SIZES.find(({ length, width, exclusive }) =>
+    exclusive ? lengthCm < length && widthCm < width : lengthCm <= length && widthCm <= width,
+  );
 }
 
 export function describeKeychainSize({ lengthCm, widthCm }: KeychainPricing) {

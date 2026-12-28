@@ -4,7 +4,7 @@ import { costPerGram } from '../calculations/calculator';
 import type {
   AdvancedInput, CalcResult, Filament, FilamentUsage, KeychainPricing, Project, ProjectFormState, ProjectInput, Settings,
 } from '../models/types';
-import { isKeychainDifficulty, keychainFormFromPricing, keychainSize, KEYCHAIN_FIELDS } from './keychainPricing';
+import { isKeychainDifficulty, keychainFormFromPricing, keychainSize, KEYCHAIN_FIELDS, KEYCHAIN_MAX_SIZE } from './keychainPricing';
 import { isInvalid, parseNumber } from './parse';
 
 export const projectColorLimit = (combinedPrints?: boolean) => combinedPrints ? MAX_COMBINED_COLORS : MAX_PRINT_COLORS;
@@ -172,7 +172,7 @@ export function parseProjectForm(
     if (!isKeychainDifficulty(draft.difficulty)) fieldErrors['keychain.difficulty'] = 'Elige la dificultad.';
     if (values.widthCm > values.lengthCm) fieldErrors['keychain.widthCm'] = 'Usa el lado más largo como largo.';
     if (!keychainSize(values.lengthCm, values.widthCm)) {
-      fieldErrors['keychain.lengthCm'] = 'El máximo del catálogo es 9 cm de largo × 6 cm de ancho.';
+      fieldErrors['keychain.lengthCm'] = `El máximo del catálogo es ${KEYCHAIN_MAX_SIZE.length} cm de largo × ${KEYCHAIN_MAX_SIZE.width} cm de ancho.`;
     }
     if (!values.colorChanges && values.purgeGramsPerChange) {
       fieldErrors['keychain.purgeGramsPerChange'] = 'Con cero cambios, usa cero gramos adicionales por cambio.';
