@@ -15,6 +15,7 @@ export type Route =
   | { name: 'investigacion' }
   | { name: 'inventario'; filamentId?: string; pendingPayments?: boolean }
   | { name: 'produccion' }
+  | { name: 'pendientes' }
   | { name: 'imprimir'; id: string; kind: 'cotizacion' | 'interno' }
   | { name: 'noEncontrada' };
 
@@ -40,6 +41,7 @@ export function parseRoute(hash: string): Route {
     case 'inventario': return new URLSearchParams(query).get('pagos') === 'pendientes'
       ? { name: 'inventario', filamentId: second, pendingPayments: true } : { name: 'inventario', filamentId: second };
     case 'produccion': return { name: 'produccion' };
+    case 'pendientes': return { name: 'pendientes' };
     case 'imprimir':
       return second && (third === 'cotizacion' || third === 'interno')
         ? { name: 'imprimir', id: second, kind: third }

@@ -16,13 +16,14 @@ export default function ProjectPricing({ project }: { project: ProjectRecord }) 
   const [saved, setSaved] = useState(false);
   const rate = data.settings.laborHourValue;
   const historical = project.kind === 'sale';
+  const requiresPayment = historical && project.saleTotal !== undefined;
   const pieces = historical ? project.pieces : project.input.pieces;
   const adjusted = !historical && costs ? priceWithCosts(project, costs, rate) : undefined;
   const saleAmount = readProjectMoney(sale);
   const quoteAmount = readProjectMoney(unitPrice);
   let preview: ProjectRecord | undefined;
   if (!saleAmount.error && !quoteAmount.error) {
-    if (historical && saleAmount.value !== undefined) {
+    if (historical && (!requiresPayment || saleAmount.value !== undefined)) {
       preview = { ...project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value };
     } else if (!historical && adjusted?.project) {
       preview = { ...adjusted.project, saleTotal: saleAmount.value, quoteUnitPrice: quoteAmount.value };
@@ -51,12 +52,12 @@ export default function ProjectPricing({ project }: { project: ProjectRecord }) 
 
   return (
     <section className="card stack-sm">
-      <h2>{historical ? 'Cobro registrado' : 'Cotización y venta'}</h2>
+      <h2>{requiresPayment ? 'Cobro registrado' : 'Cotización y venta'}</h2>
       <form className="stack-sm" onSubmit={submit} noValidate>
         <fieldset className="market-fields grid-2" disabled={saving}>
           <NumberField id="project-sale-total" label="Total cobrado" prefix="Q"
-            hint={`Monto de ${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}.${historical ? '' : ' Dejalo vacío si todavía no cobraste.'}`}
-            value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error ?? (historical && !sale.trim() ? 'Ingresa el monto cobrado.' : undefined)} />
+            hint={`Monto de ${pieces} ${pieces === 1 ? 'pieza' : 'piezas'}.${requiresPayment ? '' : ' Dejalo vacío si todavía no cobraste.'}`}
+            value={sale} onChange={(value) => { setSale(value); setSaved(false); }} error={saleAmount.error ?? (requiresPayment && !sale.trim() ? 'Ingresa el monto cobrado.' : undefined)} />
           <NumberField id="project-quote-unit" label="Precio a cotizar por pieza" prefix="Q"
             hint={historical ? undefined : 'Dejá vacío para usar el precio recomendado, o guarda aquí un precio por pieza para el PDF.'}
             value={unitPrice} onChange={(value) => { setUnitPrice(value); setSaved(false); }} error={quoteAmount.error} />
@@ -103,7 +104,7 @@ export default function ProjectPricing({ project }: { project: ProjectRecord }) 
         </>}
         {r?.laborCost === 0 && <p className="field-hint">Este cálculo tiene Q0 de mano de obra. Puedes añadir tu tiempo en Ajustar mano de obra y otros gastos.</p>}
         <div className="actions tight">
-          <button className="btn primary" type="submit" disabled={saving || !preview}>{saving ? 'Guardando…' : historical ? 'Guardar cobro' : 'Guardar cotización y venta'}</button>
+          <button className="btn primary" type="submit" disabled={saving || !preview}>{saving ? 'Guardando…' : requiresPayment ? 'Guardar cobro' : 'Guardar cotización y venta'}</button>
           {!historical && <a className="btn secondary" href={href(`/imprimir/${project.id}/cotizacion`)}>Ver cotización</a>}
           {saved && <span role="status">Cambios guardados</span>}
         </div>

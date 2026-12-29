@@ -165,8 +165,11 @@ function parseProjectRecord(raw: unknown, filaments: Filament[], settings: Setti
     return { ...fields, name: form.name, notes: form.notes || undefined, quoteNotes: form.quoteNotes || undefined, input, result };
   }
 
-  verifyKeys(calculation, ['name', 'pieces', 'notes', 'quoteNotes'], 'el cobro');
-  if (fields.saleTotal === undefined) throw new Error('Indica el total cobrado o incluye los datos del cálculo.');
+  verifyKeys(calculation, ['name', 'pieces', 'notes', 'quoteNotes'], 'el pedido');
+  if (fields.saleTotal === undefined && fields.status !== 'pendiente') {
+    throw new Error('Indica un cobro, incluye el cálculo o usa el estado pendiente.');
+  }
+  if (id === undefined) throw new Error('Indica un id único para el pedido.');
   const name = readText(calculation.name, 'El nombre');
   if (!name || name.length > 80) throw new Error('Escribe un nombre de entre 1 y 80 caracteres.');
   const pieces = readNumber(calculation.pieces, 'La cantidad de piezas');

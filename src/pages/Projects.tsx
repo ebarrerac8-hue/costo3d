@@ -145,7 +145,8 @@ export function ProjectsPage({ initialStatus = 'todos', showInventory = false }:
                     <dl className="mini-stats">
                       <div><dt>Costo total</dt><dd>{p.kind === 'sale' ? 'Pendiente' : formatMoney(p.result.totalCost)}</dd></div>
                       <div><dt>{p.saleTotal !== undefined ? 'Total cobrado' : p.quoteUnitPrice !== undefined ? 'Total a cotizar' : 'Precio por costo y margen'}</dt>
-                        <dd className="accent-text">{formatMoney(p.kind === 'sale' ? p.saleTotal : p.saleTotal ?? (p.quoteUnitPrice === undefined ? p.result.recommendedPrice : quoteLines(p).total))}</dd></div>
+                        <dd className="accent-text">{p.saleTotal !== undefined ? formatMoney(p.saleTotal) : p.kind === 'sale' ? 'Pendiente'
+                          : formatMoney(p.quoteUnitPrice === undefined ? p.result.recommendedPrice : quoteLines(p).total)}</dd></div>
                       <div><dt>{p.saleTotal !== undefined ? 'Ganancia sobre el cobro' : 'Ganancia estimada'}</dt>
                         <dd>{p.kind === 'sale' ? 'Pendiente' : formatMoney(profitAtSale(p) ?? estimatedQuoteProfit(p))}</dd></div>
                     </dl>

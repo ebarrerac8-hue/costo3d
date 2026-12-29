@@ -40,7 +40,7 @@ function sanitizeDraft(raw: ProjectFormState, filaments: Filament[]): ProjectFor
 }
 
 export function CalculatorPage({ editId, operations }: { editId?: string; operations?: OperationsRepository }) {
-  const { data, saveProject, loadDraft, saveDraft, clearDraft } = useApp();
+  const { data, saveProject, completeProjectCost, loadDraft, saveDraft, clearDraft } = useApp();
   const editing = editId ? data.projects.find((p) => p.id === editId) : undefined;
   const [form, setForm] = useState<ProjectFormState | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -148,7 +148,9 @@ export function CalculatorPage({ editId, operations }: { editId?: string; operat
       quoteNotes: form.quoteNotes.trim() || undefined,
     };
     setSaving(true);
-    const ok = await saveProject(project, editing ? 'Proyecto actualizado' : 'Proyecto guardado');
+    const ok = editing?.kind === 'sale'
+      ? await completeProjectCost({ sale: editing, project })
+      : await saveProject(project, editing ? 'Proyecto actualizado' : 'Proyecto guardado');
     setSaving(false);
     if (ok) {
       if (!editing) await clearDraft();

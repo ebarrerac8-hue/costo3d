@@ -12,6 +12,7 @@ import { DashboardPage } from './pages/Dashboard';
 import { Onboarding } from './pages/Onboarding';
 import { PrintView } from './pages/PrintView';
 import { ProjectDetailPage } from './pages/ProjectDetail';
+import { PrintQueuePage } from './pages/PrintQueue';
 import { ProjectsPage } from './pages/Projects';
 import { SettingsPage } from './pages/Settings';
 import { href, useRoute } from './router';
@@ -33,6 +34,7 @@ export default function App({ diary, market, operations }: { diary?: DiaryReposi
     let page;
     switch (route.name) {
       case 'panel': page = <DashboardPage operations={operations} diary={diary} />; break;
+      case 'pendientes': page = <PrintQueuePage />; break;
       case 'nuevo': page = <CalculatorPage key={route.editId ?? 'nuevo'} editId={route.editId} operations={operations} />; break;
       case 'proyectos': page = <ProjectsPage key={route.status ?? 'todos'} initialStatus={route.status} showInventory={Boolean(operations)} />; break;
       case 'proyecto': page = <ProjectDetailPage key={route.id} id={route.id} operations={operations} />; break;

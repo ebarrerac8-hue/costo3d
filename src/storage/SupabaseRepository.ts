@@ -125,7 +125,7 @@ export class SupabaseRepository implements StorageRepository {
     const { data, error } = await this.client.from('projects').update({ data: project })
       .eq('user_id', this.userId).eq('id', sale.id)
       .eq('data->>kind', 'sale').eq('data->>updatedAt', sale.updatedAt).select('id');
-    checkError(error, 'agregar el cálculo al cobro');
+    checkError(error, 'agregar el cálculo al pedido');
     return Boolean(data?.length);
   }
 

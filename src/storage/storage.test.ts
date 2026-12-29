@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCalcInput, calculateProject } from '../calculations/calculator';
-import type { Filament, HistoricalSale, Project } from '../models/types';
+import type { Filament, ProjectWithoutCost, Project } from '../models/types';
 import { backupFileName, createBackup, parseBackup } from './backup';
 import type { OperationsBackup } from './operationsBackup';
 import { createEmptyData, DEFAULT_SETTINGS, SCHEMA_VERSION } from './defaults';
@@ -79,7 +79,7 @@ describe('LocalStorageRepository', () => {
     const store = new MemoryStore();
     const repo = new LocalStorageRepository(store);
     await repo.load();
-    const first: HistoricalSale = {
+    const first: ProjectWithoutCost = {
       kind: 'sale', id: 'import-first', name: 'Primer pedido', pieces: 2, saleTotal: 100,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     };
@@ -92,10 +92,23 @@ describe('LocalStorageRepository', () => {
     expect(parseBackup(JSON.stringify(createBackup(data)))).toMatchObject({ ok: true, data: { projects: data.projects } });
   });
 
+  it('guarda un pendiente sin cobro y permite calcularlo con el mismo identificador', async () => {
+    const repo = new LocalStorageRepository(new MemoryStore());
+    await repo.load();
+    const order: ProjectWithoutCost = {
+      id: 'p1', kind: 'sale', name: 'Pedido', status: 'pendiente', pieces: 1,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+    };
+    await repo.upsertProject(order);
+    expect((await repo.load()).data.projects).toEqual([order]);
+    expect(await repo.completeProjectCost({ sale: order, project: { ...makeProject(), status: 'pendiente' } })).toBe(true);
+    expect((await repo.load()).data.projects).toMatchObject([{ id: order.id, status: 'pendiente', result: { pieces: 1 } }]);
+  });
+
   it('completa el costo solo si sigue vigente el cobro revisado', async () => {
     const repo = new LocalStorageRepository(new MemoryStore());
     await repo.load();
-    const sale: HistoricalSale = {
+    const sale: ProjectWithoutCost = {
       kind: 'sale', id: 'p1', name: 'Cobro', pieces: 1, saleTotal: 100,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
     };

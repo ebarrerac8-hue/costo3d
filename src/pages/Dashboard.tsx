@@ -47,7 +47,7 @@ export function DashboardPage({ operations, diary }: { operations?: OperationsRe
                   <li key={status}>
                     <a
                       className="project-status-link"
-                      href={href(`/proyectos/${status}`)}
+                      href={href(status === 'pendiente' ? '/pendientes' : `/proyectos/${status}`)}
                       aria-label={`${STATUS_LABELS[status]}, ${count} ${count === 1 ? 'proyecto' : 'proyectos'}`}
                     >
                       <StatusBadge status={status} />
@@ -75,10 +75,11 @@ export function DashboardPage({ operations, diary }: { operations?: OperationsRe
                   </span>
                   <span className="row-end">
                     <StatusBadge status={p.status} />
-                    <span>
+                    {(p.saleTotal !== undefined || p.kind !== 'sale') && <span>
                       <small className="muted block">{p.saleTotal !== undefined ? 'Total cobrado' : 'Total a cotizar'}</small>
-                      <strong>{formatMoney(p.kind === 'sale' ? p.saleTotal : p.saleTotal ?? quoteLines(p).total)}</strong>
-                    </span>
+                      <strong>{p.saleTotal !== undefined ? formatMoney(p.saleTotal)
+                        : p.kind !== 'sale' ? formatMoney(quoteLines(p).total) : 'Pendiente'}</strong>
+                    </span>}
                   </span>
                 </li>
               ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Filament, HistoricalSale, Settings } from '../models/types';
+import type { Filament, ProjectWithoutCost, Settings } from '../models/types';
 import { DEFAULT_SETTINGS } from '../storage/defaults';
 import { emptyForm, formFromProject, gramBreakdownCheck, isFormPristine, parseProjectForm } from './projectForm';
 import { parseProjectImport, projectImportTemplate, reviewProjectImport } from './projectImport';
@@ -74,7 +74,7 @@ describe('importación de cobros', () => {
   });
 
   it('completa un cobro existente con seis colores y conserva el monto, fecha y notas', () => {
-    const sale: HistoricalSale = {
+    const sale: ProjectWithoutCost = {
       id: 'import-pedido-1', kind: 'sale', name: 'Pedido original', pieces: 4, saleTotal: 100,
       status: 'entregado', quoteUnitPrice: 25, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
       notes: 'Cobro original',
@@ -310,6 +310,16 @@ describe('finanzas del panel', () => {
       .toEqual({ total: 370, printer: 300, supplies: 20, equipment: 50, unpricedLots: 0 });
     expect(recordedInvestment(0, [], [{ ...lot, metadata: { ...lot.metadata, price: null } }, { ...lot, id: 'gratis', metadata: { ...lot.metadata, price: 0 } }], []).unpricedLots).toBe(1);
     expect(recordedInvestment(300, [actual, { ...filament, id: 'sin-pago', costBasis: 'reposicion' }], [], [planned]).total).toBe(320);
+  });
+
+  it('importa un pedido pendiente sin costo ni cobro y lo conserva en proyectos', () => {
+    const source = JSON.stringify({ module: 'projects', version: 1, projects: [
+      { id: 'personalizado', name: 'Pedido personalizado', pieces: 2, status: 'pendiente', notes: 'Después de los lapiceros' },
+    ] });
+    const result = reviewProjectImport(source, [filament], settings);
+    expect(result.projects).toMatchObject([{ kind: 'sale', status: 'pendiente', pieces: 2 }]);
+    expect(result.projects?.[0].saleTotal).toBeUndefined();
+    expect(realizedSales(result.projects ?? [])).toMatchObject({ collected: 0, pending: 0 });
   });
 
   it('usa cobros con costos y conserva el conteo pendiente en el resultado real', () => {

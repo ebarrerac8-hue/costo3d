@@ -4,7 +4,7 @@ import type { ThemePreference } from '../models/types';
 import { href, type Route } from '../router';
 import { Icon, type IconName } from './Icon';
 
-type Section = 'panel' | 'nuevo' | 'proyectos' | 'filamentos' | 'configuracion' | 'respaldo' | 'diario' | 'planificacion' | 'investigacion' | 'inventario' | 'produccion';
+type Section = 'panel' | 'nuevo' | 'proyectos' | 'pendientes' | 'filamentos' | 'configuracion' | 'respaldo' | 'diario' | 'planificacion' | 'investigacion' | 'inventario' | 'produccion';
 
 type NavItem = { section: Section; path: string; label: string; icon: IconName };
 
@@ -16,6 +16,7 @@ const NAV_GROUPS: { id: string; label: string; items: NavItem[] }[] = [
       { section: 'panel', path: '/panel', label: 'Panel principal', icon: 'panel' },
       { section: 'nuevo', path: '/nuevo', label: 'Calculadora', icon: 'plus' },
       { section: 'proyectos', path: '/proyectos', label: 'Mis proyectos', icon: 'folder' },
+      { section: 'pendientes', path: '/pendientes', label: 'Pendientes de imprimir', icon: 'clock' },
       { section: 'filamentos', path: '/filamentos', label: 'Filamentos', icon: 'spool' },
       { section: 'diario', path: '/diario', label: 'Diario', icon: 'file' },
       { section: 'planificacion', path: '/planificacion', label: 'Planificación', icon: 'clock' },
@@ -46,6 +47,7 @@ function sectionOf(route: Route): Section | null {
     case 'nuevo': return route.editId ? 'proyectos' : 'nuevo';
     case 'proyectos':
     case 'proyecto': return 'proyectos';
+    case 'pendientes': return 'pendientes';
     case 'filamentos': return 'filamentos';
     case 'configuracion': return 'configuracion';
     case 'respaldo': return 'respaldo';

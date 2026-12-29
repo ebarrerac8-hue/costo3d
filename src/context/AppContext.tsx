@@ -165,7 +165,7 @@ export function AppProvider({ repo, children }: { repo: StorageRepository; child
       },
       completeProjectCost: (update) => attempt(async () => {
         if (!await repo.completeProjectCost(update)) {
-          throw new Error('El cobro cambió en otra sesión. Recarga la página y vuelve a revisar el archivo.');
+          throw new Error('El pedido cambió en otra sesión. Recarga la página y vuelve a intentarlo.');
         }
         const current = cur();
         commit({ ...current, projects: upsertById(current.projects, update.project) });

@@ -189,16 +189,16 @@ export interface Project extends ProjectFields {
   result: CalcResult;
 }
 
-export interface HistoricalSale extends ProjectFields {
+export interface ProjectWithoutCost extends ProjectFields {
+  /** Discriminador de almacenamiento para proyectos que todavía no tienen cálculo. */
   kind: 'sale';
   pieces: number;
-  saleTotal: number;
 }
 
-export type ProjectRecord = Project | HistoricalSale;
+export type ProjectRecord = Project | ProjectWithoutCost;
 
 export interface ProjectCostUpdate {
-  sale: HistoricalSale;
+  sale: ProjectWithoutCost;
   project: Project;
 }
 

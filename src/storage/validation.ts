@@ -86,9 +86,9 @@ function checkProject(raw: unknown, index: number, errors: string[]): ProjectRec
   if (raw.quoteUnitPrice !== undefined && !isNonNeg(raw.quoteUnitPrice)) errors.push(`${tag}: el precio por pieza no es válido.`);
 
   if (raw.kind === 'sale') {
-    if (!isNum(raw.pieces) || !Number.isSafeInteger(raw.pieces) || raw.pieces < 1 || !isNonNeg(raw.saleTotal)
+    if (!isNum(raw.pieces) || !Number.isSafeInteger(raw.pieces) || raw.pieces < 1
       || raw.input !== undefined || raw.result !== undefined) {
-      errors.push(`${tag}: el registro de cobro no es válido.`);
+      errors.push(`${tag}: el proyecto sin cálculo no es válido.`);
     }
     return errors.length === before ? (raw as unknown as ProjectRecord) : null;
   }
